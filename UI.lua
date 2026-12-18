@@ -1,0 +1,531 @@
+-- Que Me: window, tabs, lists and minimap button.
+local _, ns = ...
+local QM = ns.QM
+local band, bor, bxor = bit.band, bit.bor, bit.bxor
+
+local ROWS = 9
+local ROW_H = 26
+local W, H = 600, 500
+
+local ui = {}
+QM.ui = ui
+
+------------------------------------------------------------------------
+-- Small widget helpers
+------------------------------------------------------------------------
+local function Button(parent, text, w, h)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(w or 90, h or 22)
+    b:SetText(text)
+    return b
+end
+
+local function Check(parent, label, onClick)
+    local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+    c:SetSize(24, 24)
+    local fs = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", c, "RIGHT", 2, 0)
+    fs:SetText(label)
+    c.label = fs
+    c:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
+    return c
+end
+
+local function Label(parent, text, font)
+    local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontNormal")
+    fs:SetText(text)
+    fs:SetJustifyH("LEFT")
+    return fs
+end
+
+local function EditBox(parent, w, numeric, onChange)
+    local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
+    e:SetSize(w, 20)
+    e:SetAutoFocus(false)
+    if numeric then e:SetNumeric(true); e:SetMaxLetters(5) else e:SetMaxLetters(60) end
+    e:SetScript("OnTextChanged", function(self, user) if user then onChange(self:GetText()) end end)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    return e
+end
+
+local function Tooltip(widget, title, text)
+    widget:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(title)
+        if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    widget:HookScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+-- BG checkboxes bound to a bitmask field in the saved settings.
+local function BGChecks(parent, field, x, y)
+    local checks = {}
+    for i, bg in ipairs(ns.BGS) do
+        local c = Check(parent, bg.name .. " (" .. bg.minLevel .. "+)", function(on)
+            local m = QM.db[field] or 0
+            if on then m = bor(m, bg.bit) else m = band(m, bxor(0xFF, bg.bit)) end
+            QM.db[field] = m
+            if field == "hostBGs" and QM.hosting then QM:BroadcastListing(false) end
+            if field == "seekBGs" and QM.seeking then QM:BroadcastSeek(false) end
+            QM:Changed()
+        end)
+        c:SetPoint("TOPLEFT", parent, "TOPLEFT", x + ((i - 1) % 2) * 190, y - math.floor((i - 1) / 2) * 24)
+        c.bit = bg.bit
+        checks[#checks + 1] = c
+    end
+    return checks
+end
+
+-- A scrolling list of rows; fill(row, item) draws one item.
+local function List(parent, y, columns, fill)
+    local box = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    box:SetPoint("TOPLEFT", parent, "TOPLEFT", 10, y)
+    box:SetPoint("BOTTOMRIGHT", parent, "BOTTOMRIGHT", -10, 40)
+    if box.SetBackdrop then
+        box:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+        box:SetBackdropColor(0, 0, 0, 0.5)
+    end
+    local header = CreateFrame("Frame", nil, box)
+    header:SetPoint("TOPLEFT", 6, -4); header:SetPoint("TOPRIGHT", -6, -4); header:SetHeight(16)
+    for _, col in ipairs(columns) do
+        local fs = Label(header, col[1], "GameFontNormalSmall")
+        fs:SetPoint("LEFT", header, "LEFT", col[2], 0)
+    end
+    box.rows = {}
+    for i = 1, ROWS do
+        local r = CreateFrame("Frame", nil, box)
+        r:SetHeight(ROW_H)
+        r:SetPoint("TOPLEFT", box, "TOPLEFT", 6, -22 - (i - 1) * ROW_H)
+        r:SetPoint("TOPRIGHT", box, "TOPRIGHT", -6, -22 - (i - 1) * ROW_H)
+        local bg = r:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(1, 1, 1, i % 2 == 0 and 0.04 or 0)
+        r.cells = {}
+        for c, col in ipairs(columns) do
+            local fs = Label(r, "", "GameFontHighlightSmall")
+            fs:SetPoint("LEFT", r, "LEFT", col[2], 0)
+            fs:SetWidth(col[3]); fs:SetWordWrap(false)
+            r.cells[c] = fs
+        end
+        r.btn1 = Button(r, "", 64, 20); r.btn1:SetPoint("RIGHT", r, "RIGHT", -70, 0)
+        r.btn2 = Button(r, "", 64, 20); r.btn2:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+        r:EnableMouse(true)
+        r:SetScript("OnEnter", function(self)
+            if not self.item or not self.item.note or self.item.note == "" then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+            GameTooltip:SetText(QM:Short(self.item.name))
+            GameTooltip:AddLine(self.item.note, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        box.rows[i] = r
+    end
+    box.empty = Label(box, "", "GameFontDisableSmall")
+    box.empty:SetPoint("CENTER")
+    box.offset = 0
+    box:EnableMouseWheel(true)
+    box:SetScript("OnMouseWheel", function(self, delta)
+        self.offset = math.max(0, math.min((self.count or 0) - ROWS, self.offset - delta))
+        QM:RefreshUI()
+    end)
+    function box:Fill(items, emptyText)
+        self.count = #items
+        if self.offset > math.max(0, #items - ROWS) then self.offset = math.max(0, #items - ROWS) end
+        for i = 1, ROWS do
+            local r, item = self.rows[i], items[i + self.offset]
+            r.item = item
+            if item then r:Show(); fill(r, item) else r:Hide() end
+        end
+        self.empty:SetText(#items == 0 and emptyText or "")
+    end
+    return box
+end
+
+local function setButton(b, text, onClick, enabled)
+    if not text then b:Hide(); return end
+    b:Show(); b:SetText(text)
+    b:SetScript("OnClick", onClick)
+    if enabled == false then b:Disable() else b:Enable() end
+end
+
+local SOURCE_TEXT = { addon = "|cff33ff99Que Me|r", lfg = "|cffffd100Group Finder|r", chat = "|cffaaaaaaChat|r" }
+
+------------------------------------------------------------------------
+-- Find tab (Que Me)
+------------------------------------------------------------------------
+local function BuildFind(p)
+    local t = Label(p, "1. What are you?")
+    t:SetPoint("TOPLEFT", 12, -8)
+    ui.heal = Check(p, "|cff33ff99Healer|r", function() QM.db.role = "HEAL"; if QM.seeking then QM:BroadcastSeek(false) end; QM:Changed() end)
+    ui.heal:SetPoint("TOPLEFT", 130, -4)
+    ui.dps = Check(p, "|cffff6060DPS|r", function() QM.db.role = "DPS"; if QM.seeking then QM:BroadcastSeek(false) end; QM:Changed() end)
+    ui.dps:SetPoint("LEFT", ui.heal, "RIGHT", 70, 0)
+
+    local t2 = Label(p, "2. Battlegrounds you want:")
+    t2:SetPoint("TOPLEFT", 12, -34)
+    ui.seekChecks = BGChecks(p, "seekBGs", 12, -50)
+
+    local nl = Label(p, "Note:", "GameFontNormalSmall")
+    nl:SetPoint("TOPLEFT", 12, -106)
+    ui.seekNote = EditBox(p, 250, false, function(v) QM.db.seekNote = v end)
+    ui.seekNote:SetPoint("LEFT", nl, "RIGHT", 10, 0)
+
+    ui.seekBtn = Button(p, "Sign me up", 150, 26)
+    ui.seekBtn:SetPoint("TOPRIGHT", -12, -100)
+    ui.seekBtn:SetScript("OnClick", function() if QM.seeking then QM:StopSeeking() else QM:StartSeeking() end end)
+    Tooltip(ui.seekBtn, "Sign up as Que Me", "Queuers on your faction and bracket will see you and can pick you. You can also ask a queuer below for a spot.")
+
+    ui.findList = List(p, -132, {
+        { "Queuer", 0, 110 }, { "BGs", 112, 90 }, { "Lvl", 204, 40 }, { "Group", 246, 46 }, { "Tip", 294, 40 }, { "From", 336, 90 },
+    }, function(r, e)
+        r.cells[1]:SetText(QM:Short(e.name))
+        r.cells[2]:SetText(QM:BGText(e.bgs, true))
+        r.cells[3]:SetText(e.bracket and QM:BracketText(e.bracket) or "?")
+        r.cells[4]:SetText(e.max and (e.cur .. "/" .. e.max) or (e.cur and (e.cur .. "/?") or "?"))
+        r.cells[5]:SetText(e.tip and e.tip > 0 and ("|cffffd100" .. e.tip .. "g|r") or "-")
+        r.cells[6]:SetText(SOURCE_TEXT[e.source] or e.source)
+        local a = QM.applied[e.name]
+        local full = e.max and e.cur and e.cur >= e.max
+        if a and a.status == "accepted" then
+            setButton(r.btn1, "Picked!", nil, false)
+        elseif a and a.status == "joined" then
+            setButton(r.btn1, "Joined", nil, false)
+        elseif a and a.status == "declined" then
+            setButton(r.btn1, "Declined", nil, false)
+        elseif a then
+            setButton(r.btn1, "Sent", nil, false)
+        elseif e.source == "addon" then
+            setButton(r.btn1, full and "Full" or "Ask spot", function() QM:Apply(e) end, not full)
+        else
+            setButton(r.btn1, "Whisper", function() QM:Apply(e) end)
+        end
+        setButton(r.btn2, "Chat", function() ChatFrame_SendTell(QM:Short(e.name)) end)
+    end)
+
+    ui.refreshBtn = Button(p, "Refresh", 90, 22)
+    ui.refreshBtn:SetPoint("BOTTOMLEFT", 10, 12)
+    ui.refreshBtn:SetScript("OnClick", function() QM:Refresh() end)
+    Tooltip(ui.refreshBtn, "Refresh", "Asks every Que Me queuer to announce, and searches the Group Finder battleground listings in all languages.")
+
+    ui.scanBtn = Button(p, "Scan Group Finder", 140, 22)
+    ui.scanBtn:SetPoint("LEFT", ui.refreshBtn, "RIGHT", 6, 0)
+    ui.scanBtn:SetScript("OnClick", function() QM:ScanGroupFinder() end)
+
+    ui.findStatus = Label(p, "", "GameFontDisableSmall")
+    ui.findStatus:SetPoint("BOTTOMRIGHT", -12, 18)
+end
+
+------------------------------------------------------------------------
+-- Host tab (Queuer)
+------------------------------------------------------------------------
+local ROLE_FILTERS = { "ALL", "HEAL", "DPS" }
+local ROLE_FILTER_TEXT = { ALL = "Show: Everyone", HEAL = "Show: Healers", DPS = "Show: DPS" }
+
+local function BuildHost(p)
+    local t = Label(p, "Battlegrounds you will queue:")
+    t:SetPoint("TOPLEFT", 12, -8)
+    ui.hostChecks = BGChecks(p, "hostBGs", 12, -24)
+
+    local ml = Label(p, "Max people (with you):", "GameFontNormalSmall")
+    ml:SetPoint("TOPLEFT", 12, -80)
+    ui.maxMinus = Button(p, "-", 22, 20); ui.maxMinus:SetPoint("LEFT", ml, "RIGHT", 8, 0)
+    ui.maxText = Label(p, "5", "GameFontHighlight"); ui.maxText:SetPoint("LEFT", ui.maxMinus, "RIGHT", 8, 0)
+    ui.maxPlus = Button(p, "+", 22, 20); ui.maxPlus:SetPoint("LEFT", ui.maxMinus, "RIGHT", 30, 0)
+    local function setMax(n)
+        QM.db.hostMax = math.max(2, math.min(40, n))
+        if QM.hosting then QM:BroadcastListing(false) end
+        QM:Changed()
+    end
+    ui.maxMinus:SetScript("OnClick", function() setMax((QM.db.hostMax or 5) - 1) end)
+    ui.maxPlus:SetScript("OnClick", function() setMax((QM.db.hostMax or 5) + 1) end)
+    Tooltip(ui.maxPlus, "Max people", "Over 5 turns the group into a raid when it fills. Check the battlemaster for how big a group can queue together.")
+
+    local tl = Label(p, "Tip request (gold, 0 = none):", "GameFontNormalSmall")
+    tl:SetPoint("TOPLEFT", 300, -80)
+    ui.tipBox = EditBox(p, 50, true, function(v)
+        QM.db.hostTip = tonumber(v) or 0
+        if QM.hosting then QM:BroadcastListing(false) end
+    end)
+    ui.tipBox:SetPoint("LEFT", tl, "RIGHT", 10, 0)
+
+    local nl = Label(p, "Note:", "GameFontNormalSmall")
+    nl:SetPoint("TOPLEFT", 12, -106)
+    ui.hostNote = EditBox(p, 250, false, function(v) QM.db.hostNote = v end)
+    ui.hostNote:SetPoint("LEFT", nl, "RIGHT", 10, 0)
+
+    ui.hostBtn = Button(p, "Start queuing", 150, 26)
+    ui.hostBtn:SetPoint("TOPRIGHT", -12, -100)
+    ui.hostBtn:SetScript("OnClick", function() if QM.hosting then QM:StopHosting() else QM:StartHosting() end end)
+    Tooltip(ui.hostBtn, "Be the Queuer", "Go to a battlemaster (or a world queue point), start here, pick your players, then use Join as Group at the battlemaster.")
+
+    ui.hostList = List(p, -132, {
+        { "Player", 0, 110 }, { "Role", 112, 44 }, { "Lvl", 158, 30 }, { "BGs", 190, 80 }, { "Status", 272, 70 }, { "From", 344, 80 },
+    }, function(r, pl)
+        r.cells[1]:SetText(QM:ClassColor(pl.class, QM:Short(pl.name)))
+        r.cells[2]:SetText(pl.role == "HEAL" and "|cff33ff99Heal|r" or pl.role == "DPS" and "|cffff6060DPS|r" or "?")
+        r.cells[3]:SetText(pl.level and pl.level > 0 and pl.level or "?")
+        r.cells[4]:SetText(QM:BGText(pl.bgs, true))
+        local st = { applied = "|cffffd100Asked you|r", available = "Signed up", invited = "|cff33ccffInvited|r",
+            joined = "|cff33ff99In group|r", chat = "Chat post", lfg = "Group Finder" }
+        r.cells[5]:SetText(st[pl.status] or pl.status or "")
+        r.cells[6]:SetText(SOURCE_TEXT[pl.source or "addon"])
+        local full = QM:GroupSize() >= (QM.db.hostMax or 5)
+        if pl.status == "joined" then
+            setButton(r.btn1, nil)
+            setButton(r.btn2, nil)
+        elseif pl.status == "invited" then
+            setButton(r.btn1, "Re-invite", function() QM:Invite(pl.name) end)
+            setButton(r.btn2, "Remove", function() QM:DeclinePlayer(pl.name) end)
+        elseif pl.source == "chat" or pl.source == "lfg" then
+            setButton(r.btn1, "Invite", function() pl.status = "invited"; QM:ConvertToRaidIfNeeded(); QM:Invite(pl.name); QM:Changed() end, not full)
+            setButton(r.btn2, "Hide", function() QM.players[pl.name] = nil; QM:Changed() end)
+        else
+            setButton(r.btn1, full and "Full" or "Pick", function() QM:AcceptPlayer(pl.name) end, not full)
+            setButton(r.btn2, "Decline", function() QM:DeclinePlayer(pl.name) end)
+        end
+    end)
+
+    ui.roleFilter = Button(p, ROLE_FILTER_TEXT.ALL, 130, 22)
+    ui.roleFilter:SetPoint("BOTTOMLEFT", 10, 12)
+    ui.roleFilter:SetScript("OnClick", function()
+        local idx = 1
+        for i, v in ipairs(ROLE_FILTERS) do if v == (ui.roleFilterValue or "ALL") then idx = i end end
+        ui.roleFilterValue = ROLE_FILTERS[idx % #ROLE_FILTERS + 1]
+        QM:Changed()
+    end)
+
+    ui.hostRefresh = Button(p, "Refresh", 90, 22)
+    ui.hostRefresh:SetPoint("LEFT", ui.roleFilter, "RIGHT", 6, 0)
+    ui.hostRefresh:SetScript("OnClick", function() QM:Refresh(); QM:BroadcastListing(true) end)
+
+    ui.hostStatus = Label(p, "", "GameFontDisableSmall")
+    ui.hostStatus:SetPoint("BOTTOMRIGHT", -12, 18)
+end
+
+------------------------------------------------------------------------
+-- Options tab
+------------------------------------------------------------------------
+local function BuildOptions(p)
+    local opts = {
+        { "autoAccept", "Accept the party invite automatically after a queuer picks me" },
+        { "showAllBrackets", "Show queuers from every level bracket (not just mine)" },
+        { "scanChat", "Read public chat (all channels, all languages) for queue posts" },
+        { "scanGroupFinder", "Read Group Finder results for battleground posts" },
+        { "allLanguages", "Make the Group Finder show listings in every language" },
+        { "sound", "Play a sound when someone asks for a spot or picks me" },
+    }
+    ui.optChecks = {}
+    for i, o in ipairs(opts) do
+        local c = Check(p, o[2], function(on)
+            QM.db[o[1]] = on
+            if o[1] == "allLanguages" then QM:ApplyAllLanguages() end
+            QM:Changed()
+        end)
+        c:SetPoint("TOPLEFT", 12, -10 - (i - 1) * 28)
+        c.key = o[1]
+        ui.optChecks[#ui.optChecks + 1] = c
+    end
+    local mm = Check(p, "Show minimap button", function(on) QM.db.minimap.hide = not on; QM:UpdateMinimapButton() end)
+    mm:SetPoint("TOPLEFT", 12, -10 - #opts * 28)
+    ui.mmCheck = mm
+
+    local help = Label(p, "", "GameFontHighlightSmall")
+    help:SetPoint("TOPLEFT", 16, -30 - (#opts + 1) * 28)
+    help:SetWidth(W - 40)
+    help:SetText(
+        "|cffffd100How it works|r\n" ..
+        "Queuer: stand at a battlemaster (or a world queue point), open the Be the Queuer tab, pick your battlegrounds, max people and tip, then Start queuing. Pick players from the list, then press Join as Group at the battlemaster.\n\n" ..
+        "Que Me: choose Healer or DPS and your battlegrounds, then Sign me up. Queuers see you, and you can ask any queuer for a spot. When you're picked you get an invite (accepted for you if the option above is on).\n\n" ..
+        "Que Me users talk through a hidden channel, whispers and guild, so it works across layers. Group Finder and chat posts from people without the addon show up too; use Whisper/Invite for them.\n\n" ..
+        "Commands: /qm, /qm host, /qm find, /qm scan, /qm stop, /qm status, /qm minimap")
+end
+
+------------------------------------------------------------------------
+-- Main frame
+------------------------------------------------------------------------
+local function sortedListings()
+    local out = {}
+    local myBracket = QM:Bracket()
+    for _, e in pairs(QM.listings) do
+        local okBracket = QM.db.showAllBrackets or not e.bracket or e.bracket == myBracket
+        local okBG = e.bgs == 0 or QM.db.seekBGs == 0 or band(e.bgs, QM.db.seekBGs) ~= 0
+        if okBracket and okBG then out[#out + 1] = e end
+    end
+    local rank = { addon = 1, lfg = 2, chat = 3 }
+    table.sort(out, function(a, b)
+        if a.source ~= b.source then return rank[a.source] < rank[b.source] end
+        return (a.time or 0) > (b.time or 0)
+    end)
+    return out
+end
+
+local function sortedPlayers()
+    local out = {}
+    local filter = ui.roleFilterValue or "ALL"
+    local myBracket = QM:Bracket()
+    for _, pl in pairs(QM.players) do
+        local okRole = filter == "ALL" or pl.role == filter
+        local okBracket = not pl.bracket or pl.bracket == myBracket or QM.db.showAllBrackets
+        if okRole and okBracket then out[#out + 1] = pl end
+    end
+    local rank = { joined = 1, invited = 2, applied = 3, available = 4, lfg = 5, chat = 6 }
+    table.sort(out, function(a, b)
+        local ra, rb = rank[a.status] or 9, rank[b.status] or 9
+        if ra ~= rb then return ra < rb end
+        if a.role ~= b.role then return a.role == "HEAL" end
+        return (a.time or 0) > (b.time or 0)
+    end)
+    return out
+end
+
+function QM:ShowTab(name)
+    ui.tab = name
+    for key, panel in pairs(ui.panels) do panel:SetShown(key == name) end
+    for key, b in pairs(ui.tabs) do
+        if key == name then b:LockHighlight() else b:UnlockHighlight() end
+    end
+    self:RefreshUI()
+end
+
+function QM:InitUI()
+    local f = CreateFrame("Frame", "QueMeFrame", UIParent, "BasicFrameTemplateWithInset")
+    f:SetSize(W, H)
+    f:SetPoint("CENTER")
+    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    f:SetFrameStrata("DIALOG")
+    f:Hide()
+    tinsert(UISpecialFrames, "QueMeFrame")
+    local title = f.TitleText or f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    title:SetText("Que Me  |cff888888" .. (QM.version == "dev build" and QM.version or ("v" .. QM.version)) .. "|r")
+    if not f.TitleText then title:SetPoint("TOP", 0, -5) end
+    ui.frame = f
+
+    ui.tabs, ui.panels = {}, {}
+    local tabDefs = { { "find", "Find a Queuer (Que Me)" }, { "host", "Be the Queuer" }, { "options", "Options" } }
+    local prev
+    for _, def in ipairs(tabDefs) do
+        local b = Button(f, def[2], def[1] == "options" and 90 or 180, 24)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 12, -30) end
+        b:SetScript("OnClick", function() QM:ShowTab(def[1]) end)
+        ui.tabs[def[1]] = b
+        prev = b
+
+        local panel = CreateFrame("Frame", nil, f)
+        panel:SetPoint("TOPLEFT", 4, -58)
+        panel:SetPoint("BOTTOMRIGHT", -4, 4)
+        ui.panels[def[1]] = panel
+    end
+    BuildFind(ui.panels.find)
+    BuildHost(ui.panels.host)
+    BuildOptions(ui.panels.options)
+
+    f:SetScript("OnShow", function() QM:RefreshUI() end)
+    QM:CreateMinimapButton()
+    QM:ShowTab("find")
+end
+
+function QM:ShowUI(tab)
+    if not ui.frame then return end
+    ui.frame:Show()
+    self:ShowTab(tab or ui.tab or "find")
+end
+
+function QM:ToggleUI()
+    if not ui.frame then return end
+    if ui.frame:IsShown() then ui.frame:Hide() else self:ShowUI() end
+end
+
+function QM:RefreshUI()
+    if not ui.frame or not ui.frame:IsShown() then return end
+    local db = self.db
+    local net = "Network: " .. self:NetworkStatus() .. "  |  Bracket " .. self:BracketText(self:Bracket())
+
+    if ui.tab == "find" then
+        ui.heal:SetChecked(db.role == "HEAL")
+        ui.dps:SetChecked(db.role ~= "HEAL")
+        for _, c in ipairs(ui.seekChecks) do c:SetChecked(band(db.seekBGs, c.bit) ~= 0) end
+        if not ui.seekNote:HasFocus() then ui.seekNote:SetText(db.seekNote or "") end
+        ui.seekBtn:SetText(self.seeking and "Stop (signed up)" or "Sign me up")
+        ui.findList:Fill(sortedListings(), "No queuers found yet. Press Refresh, or Sign me up so queuers can find you.")
+        ui.findStatus:SetText(net)
+    elseif ui.tab == "host" then
+        for _, c in ipairs(ui.hostChecks) do c:SetChecked(band(db.hostBGs, c.bit) ~= 0) end
+        ui.maxText:SetText(db.hostMax or 5)
+        if not ui.tipBox:HasFocus() then ui.tipBox:SetText(tostring(db.hostTip or 0)) end
+        if not ui.hostNote:HasFocus() then ui.hostNote:SetText(db.hostNote or "") end
+        ui.hostBtn:SetText(self.hosting and "Stop queuing" or "Start queuing")
+        ui.roleFilter:SetText(ROLE_FILTER_TEXT[ui.roleFilterValue or "ALL"])
+        ui.hostList:Fill(self.hosting and sortedPlayers() or {},
+            self.hosting and "Nobody signed up yet. Players who sign up or ask you show here."
+            or "Press Start queuing to see who wants a queue.")
+        ui.hostStatus:SetText(string.format("Group %d/%d  |  %s", self:GroupSize(), db.hostMax or 5, net))
+    elseif ui.tab == "options" then
+        for _, c in ipairs(ui.optChecks) do c:SetChecked(db[c.key] and true or false) end
+        ui.mmCheck:SetChecked(not db.minimap.hide)
+    end
+end
+
+------------------------------------------------------------------------
+-- Minimap button
+------------------------------------------------------------------------
+function QM:CreateMinimapButton()
+    local b = CreateFrame("Button", "QueMeMinimapButton", Minimap)
+    b:SetSize(32, 32)
+    b:SetFrameStrata("MEDIUM")
+    b:SetFrameLevel(8)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b:RegisterForDrag("LeftButton")
+    local icon = b:CreateTexture(nil, "BACKGROUND")
+    icon:SetTexture("Interface\\Icons\\INV_BannerPVP_02")
+    icon:SetSize(20, 20)
+    icon:SetPoint("CENTER", 0, 1)
+    local border = b:CreateTexture(nil, "OVERLAY")
+    border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    border:SetSize(54, 54)
+    border:SetPoint("TOPLEFT")
+    b:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+
+    local function place()
+        local a = math.rad(QM.db.minimap.angle or 200)
+        b:ClearAllPoints()
+        b:SetPoint("CENTER", Minimap, "CENTER", math.cos(a) * 80, math.sin(a) * 80)
+    end
+    b:SetScript("OnDragStart", function(self)
+        self:SetScript("OnUpdate", function()
+            local mx, my = Minimap:GetCenter()
+            local cx, cy = GetCursorPosition()
+            local s = Minimap:GetEffectiveScale()
+            QM.db.minimap.angle = math.deg(math.atan2(cy / s - my, cx / s - mx))
+            place()
+        end)
+    end)
+    b:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    b:SetScript("OnClick", function(_, button)
+        if button == "RightButton" then QM:ShowUI("host") else QM:ToggleUI() end
+    end)
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText("Que Me")
+        GameTooltip:AddLine("Left-click: open", 1, 1, 1)
+        GameTooltip:AddLine("Right-click: Be the Queuer", 1, 1, 1)
+        if QM.hosting then GameTooltip:AddLine("You are queuing (" .. QM:GroupSize() .. "/" .. QM.db.hostMax .. ")", 0.2, 1, 0.6) end
+        if QM.seeking then GameTooltip:AddLine("Signed up as Que Me", 0.2, 1, 0.6) end
+        GameTooltip:AddLine(QM:CountListings() .. " queuers listed", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ui.minimap = b
+    place()
+    self:UpdateMinimapButton()
+end
+
+function QM:UpdateMinimapButton()
+    if not ui.minimap then return end
+    ui.minimap:SetShown(not self.db.minimap.hide)
+end

@@ -1,0 +1,309 @@
+-- Que Me: reads the Group Finder and public chat for battleground queue posts,
+-- in every client language. The Group Finder and chat channels are realm-wide,
+-- so posts from every layer show up.
+local _, ns = ...
+local QM = ns.QM
+local band, bor = bit.band, bit.bor
+
+------------------------------------------------------------------------
+-- Text matching
+------------------------------------------------------------------------
+local function stripLinks(text)
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    text = text:gsub("|H.-|h(.-)|h", "%1"):gsub("|T.-|t", ""):gsub("{.-}", " ")
+    return text
+end
+
+
+-- string.lower only handles A-Z, so also lower-case Cyrillic (Russian clients).
+local function lowerText(s)
+    s = s:lower()
+    s = s:gsub("\208([\144-\159])", function(c) return "\208" .. string.char(c:byte() + 32) end) -- А-П
+    s = s:gsub("\208([\160-\175])", function(c) return "\209" .. string.char(c:byte() - 32) end) -- Р-Я
+    s = s:gsub("\208\129", "\209\145") -- Ё
+    return s
+end
+QM.LowerText = lowerText
+
+-- True when the bytes at i are a word edge: start/end, space, punctuation or digit.
+local function edge(text, i)
+    if i < 1 or i > #text then return true end
+    local b = text:byte(i)
+    return b < 128 and not string.char(b):find("%a")
+end
+
+-- Short codes must stand alone as a word ("ab" will not match "about", "вс" will
+-- not match "встанет"). Chinese and Korean have no spaces, so CJK words match anywhere.
+local function hasWord(text, word)
+    word = lowerText(word)
+    local cjk = word:byte(1) and word:byte(1) >= 0xE0
+    if cjk then return text:find(word, 1, true) ~= nil end
+    if #word <= 8 then
+        local start = 1
+        while true do
+            local i, j = text:find(word, start, true)
+            if not i then return false end
+            if edge(text, i - 1) and edge(text, j + 1) then return true end
+            start = i + 1
+        end
+    end
+    return text:find(word, 1, true) ~= nil
+end
+
+local function hasAny(text, list)
+    for _, w in ipairs(list) do
+        if hasWord(text, w) then return true end
+    end
+    return false
+end
+
+-- Returns: bgMask (0 = none found), mentionsBG (bool)
+function QM:DetectBGs(text)
+    if not text or text == "" then return 0, false end
+    local lower = lowerText(stripLinks(text))
+    local mask = 0
+    for _, bg in ipairs(ns.BGS) do
+        local words = ns.BG_WORDS[bg.key]
+        if words and (hasAny(lower, words.long) or hasAny(lower, words.short)) then
+            mask = bor(mask, bg.bit)
+        end
+    end
+    local any = mask ~= 0 or hasAny(lower, ns.ANY_BG_WORDS.short) or hasAny(lower, ns.ANY_BG_WORDS.long)
+    return mask, any, lower
+end
+
+-- "queuer" = offering to queue others, "seeker" = wants a queue, nil = unclear.
+function QM:DetectIntent(lower)
+    if hasAny(lower, ns.SEEKER_WORDS) then return "seeker" end
+    if hasAny(lower, ns.QUEUER_WORDS) then return "queuer" end
+    if hasWord(lower, "q") or hasWord(lower, "queue") or hasWord(lower, "que") then return "queuer" end
+    return nil
+end
+
+local function tipFrom(lower)
+    local g = lower:match("(%d+)%s*g%f[%W]") or lower:match("tip%D*(%d+)")
+    return tonumber(g) or 0
+end
+
+------------------------------------------------------------------------
+-- Chat
+------------------------------------------------------------------------
+function QM:OnChat(msg, sender, channelName)
+    if not self.db or not self.db.scanChat or not msg or not sender then return end
+    if self:IsMe(self:FullName(sender)) then return end
+    local mask, any, lower = self:DetectBGs(msg)
+    if not any then return end
+    local intent = self:DetectIntent(lower)
+    if not intent then return end
+    local full = self:FullName(sender)
+    local key = "chat:" .. full
+    -- People who post a queue offer go in the queuer list. People asking for a queue
+    -- go in the player list when I'm hosting, so I can whisper/invite them.
+    if intent == "queuer" then
+        if self.listings["addon:" .. full] then return end -- already have their addon listing
+        self.listings[key] = {
+            source = "chat", name = full, bgs = mask, bracket = nil, max = nil, cur = nil,
+            tip = tipFrom(lower), note = stripLinks(msg):sub(1, 120), channel = channelName, time = time(),
+        }
+    elseif self.hosting then
+        local p = self.players[full]
+        if not p or p.source == "chat" then
+            self.players[full] = {
+                name = full, source = "chat", bgs = mask, role = (lower:find("heal") or lower:find("хил") or lower:find("heil") or lower:find("soin") or lower:find("cura")) and "HEAL" or "?",
+                note = stripLinks(msg):sub(1, 120), status = "chat", time = time(),
+            }
+        end
+    end
+    self:Changed()
+end
+
+------------------------------------------------------------------------
+-- Group Finder (LFG tool)
+------------------------------------------------------------------------
+QM.SCAN_TIMEOUT = 6
+
+local function lfgAvailable()
+    return C_LFGList and C_LFGList.GetSearchResults and C_LFGList.GetSearchResultInfo
+end
+
+local function categoryName(id)
+    if C_LFGList.GetLfgCategoryInfo then
+        local ok, info = pcall(C_LFGList.GetLfgCategoryInfo, id)
+        if ok and type(info) == "table" and info.name then return info.name end
+    end
+    if C_LFGList.GetCategoryInfo then
+        local ok, name = pcall(C_LFGList.GetCategoryInfo, id)
+        if ok and type(name) == "string" then return name end
+        if ok and type(name) == "table" then return name.name end
+    end
+end
+
+function QM:FindPvPCategory()
+    if self.pvpCategory then return self.pvpCategory end
+    if not (C_LFGList and C_LFGList.GetAvailableCategories) then return end
+    local ok, cats = pcall(C_LFGList.GetAvailableCategories)
+    if not ok or type(cats) ~= "table" then return end
+    for _, id in ipairs(cats) do
+        local name = categoryName(id)
+        if name and hasAny(lowerText(name), ns.PVP_CATEGORY_WORDS) then
+            self.pvpCategory = id
+            return id
+        end
+    end
+end
+
+-- Every language the client knows about, so listings in any language are returned.
+function QM:AllLanguagesFilter()
+    local langs = {}
+    if C_LFGList and C_LFGList.GetAvailableLanguageSearchFilter then
+        local ok, list = pcall(C_LFGList.GetAvailableLanguageSearchFilter)
+        if ok and type(list) == "table" then
+            for k, v in pairs(list) do
+                if type(v) == "string" then langs[v] = true elseif v == true then langs[k] = true end
+            end
+        end
+    end
+    for _, code in ipairs(ns.CLIENT_LANGUAGES) do langs[code] = true end
+    return langs
+end
+
+function QM:ApplyAllLanguages()
+    if self.db.allLanguages and C_LFGList and C_LFGList.SaveLanguageSearchFilter then
+        pcall(C_LFGList.SaveLanguageSearchFilter, self:AllLanguagesFilter())
+    end
+end
+
+local function categoryActivities(cat)
+    if not C_LFGList.GetAvailableActivities then return nil end
+    local ok, acts = pcall(C_LFGList.GetAvailableActivities, cat)
+    if ok and type(acts) == "table" then return acts end
+end
+
+-- Runs from a button click. Search may need a hardware event on some clients.
+function QM:ScanGroupFinder()
+    if not lfgAvailable() or not C_LFGList.Search then
+        self:Print("The Group Finder can't be read on this client. Chat and addon listings still work.")
+        return
+    end
+    self:ApplyAllLanguages()
+    local cat = self:FindPvPCategory()
+    if not cat then
+        self:Print("No battleground category found in the Group Finder. Open it and search any category; Que Me will pick up BG posts from the results.")
+        return
+    end
+    local langs = self:AllLanguagesFilter()
+    local acts = categoryActivities(cat)
+    -- The search call differs between clients, so try each known form.
+    local ok = (acts and pcall(C_LFGList.Search, cat, acts))
+        or pcall(C_LFGList.Search, cat, 0, 0, langs)
+        or pcall(C_LFGList.Search, cat)
+    if ok then
+        self.lastScan = time()
+        self.scanPending = true
+        self:Print("Searching the Group Finder (all languages)...")
+        local token = self.lastScan
+        C_Timer.After(QM.SCAN_TIMEOUT, function()
+            if QM.scanPending and QM.lastScan == token then
+                QM.scanPending = false
+                QM:Print("The Group Finder didn't answer within " .. QM.SCAN_TIMEOUT .. " seconds. Try again, or open the Group Finder and press Search there.")
+            end
+        end)
+    else
+        self:Print("The Group Finder search was refused. Open the Group Finder and press Search; Que Me reads its results.")
+    end
+end
+
+local function resultActivityText(info)
+    local ids = info.activityIDs or (info.activityID and { info.activityID }) or {}
+    local out = {}
+    for _, id in ipairs(ids) do
+        if C_LFGList.GetActivityInfoTable then
+            local ok, a = pcall(C_LFGList.GetActivityInfoTable, id)
+            if ok and type(a) == "table" then out[#out + 1] = a.fullName or a.shortName or "" end
+        end
+    end
+    return table.concat(out, " "), ids
+end
+
+-- Read whatever the Group Finder last returned (our search or the user's own).
+function QM:ReadGroupFinderResults()
+    if not lfgAvailable() then return end
+    local fromOurScan = self.scanPending
+    self.scanPending = false
+    local ok, count, results = pcall(C_LFGList.GetSearchResults)
+    if not ok then return end
+    if type(count) == "table" then results = count end
+    if type(results) ~= "table" then return end
+    local pvpCat = self:FindPvPCategory()
+    local found = 0
+    for _, id in ipairs(results) do
+        local ok2, info = pcall(C_LFGList.GetSearchResultInfo, id)
+        if ok2 and type(info) == "table" and not info.isDelisted and info.leaderName then
+            local actText = resultActivityText(info)
+            local text = table.concat({ info.name or "", info.comment or "", actText }, " ")
+            local mask, any, lower = self:DetectBGs(text)
+            local inPvPCat = false
+            if pvpCat and info.activityIDs and C_LFGList.GetActivityInfoTable then
+                for _, aid in ipairs(info.activityIDs) do
+                    local ok3, a = pcall(C_LFGList.GetActivityInfoTable, aid)
+                    if ok3 and type(a) == "table" and a.categoryID == pvpCat then inPvPCat = true end
+                end
+            end
+            if any or inPvPCat then
+                local full = self:FullName(info.leaderName)
+                local members = info.numMembers or 1
+                local intent = self:DetectIntent(lower or "")
+                -- A group (2+), or a post that offers to queue, is a queuer listing.
+                -- A solo "need a queue" post is a player looking for a queuer.
+                if (members > 1 or intent == "queuer") and not self.listings["addon:" .. full] and not self:IsMe(full) then
+                    self.listings["lfg:" .. full] = {
+                        source = "lfg", name = full, bgs = mask, cur = members, max = nil,
+                        tip = tipFrom(lower or ""), note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120),
+                        time = time(),
+                    }
+                    found = found + 1
+                elseif self.hosting and not self:IsMe(full) then
+                    local p = self.players[full]
+                    if not p or p.source == "lfg" then
+                        self.players[full] = {
+                            name = full, source = "lfg", bgs = mask, role = "?", status = "lfg",
+                            note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120), time = time(),
+                        }
+                        found = found + 1
+                    end
+                end
+            end
+        end
+    end
+    if found > 0 then self:Changed() end
+    if fromOurScan then
+        self:Print(found > 0 and ("Group Finder: " .. found .. " battleground listing(s) found.")
+            or "Group Finder: no battleground listings right now.")
+    end
+end
+
+function QM:InitScanner()
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("CHAT_MSG_CHANNEL")
+    f:RegisterEvent("CHAT_MSG_SAY")
+    f:RegisterEvent("CHAT_MSG_YELL")
+    f:RegisterEvent("CHAT_MSG_WHISPER")
+    f:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    f:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
+    f:SetScript("OnEvent", function(_, event, ...)
+        if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" or event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
+            if QM.db.scanGroupFinder then
+                -- Coalesce bursts of updates.
+                if not QM.lfgPending then
+                    QM.lfgPending = true
+                    C_Timer.After(0.5, function() QM.lfgPending = false; QM:ReadGroupFinderResults() end)
+                end
+            end
+            return
+        end
+        local msg, sender, _, _, _, _, _, _, baseName = ...
+        if event == "CHAT_MSG_CHANNEL" and baseName and baseName:lower() == QM.CHANNEL:lower() then return end
+        QM:OnChat(msg, sender, baseName or event)
+    end)
+    C_Timer.After(5, function() QM:ApplyAllLanguages() end)
+end

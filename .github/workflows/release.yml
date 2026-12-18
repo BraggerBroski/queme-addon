@@ -1,0 +1,52 @@
+name: Package and release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["README.md", "assets/**"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 0.1.0"
+        required: true
+      release_type:
+        description: "CurseForge release type"
+        type: choice
+        options: [beta, release]
+        default: beta
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      # Only manual runs get the token, so pushes never upload.
+      CF_API_TOKEN: ${{ github.event_name == 'workflow_dispatch' && secrets.CF_API_TOKEN || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag build
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="v${{ inputs.version }}"
+            if [ "${{ inputs.release_type }}" = "beta" ] && [[ "$VERSION" != *beta* ]]; then VERSION="$VERSION-beta"; fi
+          else
+            VERSION="$(git describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)-test.${{ github.run_number }}"
+          fi
+          export GIT_COMMITTER_DATE="$(date -u -d '-5 minutes' +%Y-%m-%dT%H:%M:%SZ)"
+          git -c user.name=ci -c user.email=ci@localhost tag -a "$VERSION" -m "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Package (uploads only on manual runs)
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/release.sh" https://raw.githubusercontent.com/BigWigsMods/packager/v2/release.sh
+          GITHUB_REF="refs/tags/$VERSION" bash "$RUNNER_TEMP/release.sh" -g forever -r "$RUNNER_TEMP/.release"
+      - name: Keep release tags on GitHub
+        if: github.event_name == 'workflow_dispatch'
+        run: git push origin "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QueMe
+          path: ${{ runner.temp }}/.release/

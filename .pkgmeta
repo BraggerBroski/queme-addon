@@ -1,0 +1,9 @@
+package-as: QueMe
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - assets
+  - README.md

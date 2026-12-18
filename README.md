@@ -1,0 +1,40 @@
+# Que Me (WoW Forever addon)
+
+Lets players who can't stand at a battlemaster get queued by someone who can.
+
+## Install
+1. Unzip the test zip (for example `QueMe-v0.1.0-test.zip`) into `World of Warcraft\_forever_\Interface\AddOns\`, so you end up with `AddOns\QueMe\QueMe.toc`.
+2. Restart the game or `/reload`. Open with `/qm` or the minimap banner button.
+
+## Two ways to use it
+**Be the Queuer** (you're at a battlemaster or a world queue point)
+- Tick the battlegrounds you'll queue, set **Max people** (2-40, raid above 5) and an optional **tip** in gold.
+- Press **Start queuing**. Everyone who signed up as Que Me (same faction and bracket) appears, plus anyone who asked you for a spot.
+- Filter by Healers / DPS, press **Pick** to invite, **Decline** to pass. Then press *Join as Group* at the battlemaster.
+- Your party gets a "queued" alert when the queue starts.
+
+**Find a Queuer (Que Me)**
+- Choose **Healer** or **DPS** and your battlegrounds, then **Sign me up**.
+- Queuers show in the list with their BGs, bracket, group size and tip. **Ask spot** sends a request; when picked you get an alert (with the tip, if any) and the invite is accepted for you.
+
+## Where listings come from
+- **Que Me users**: a hidden `QueMeNet` channel, whispers and guild. All are realm-wide, so they work across layers.
+- **Group Finder**: battleground listings (and any listing whose title or comment mentions a BG), with the language filter set to every language. Press **Scan Group Finder**, or just search in the Group Finder yourself and Que Me reads the results.
+- **Chat**: posts in any public channel that mention a BG and queuing, in English, German, French, Spanish, Portuguese, Italian, Russian, Korean and Chinese. Non-addon players get a **Whisper** / **Invite** button.
+
+## Commands
+`/qm` open · `/qm host` · `/qm find` · `/qm scan` · `/qm stop` · `/qm status` · `/qm minimap`
+
+## Known limits
+- Forever's patch notes say addon messages in custom channels were being re-enabled in Update 1. If your server still blocks them, `/qm status` shows "text mode": button presses then send hidden tagged text instead, and whispers still carry requests and picks.
+- Darkspear Islands names in non-English clients are unverified guesses (marked in `Keywords.lua`); the English name and "DI" always work.
+- The tip is a request only; payment is by trade, on the honor system.
+
+## Releases
+- Every push to `main` builds a test copy (Actions, "Package and release", artifact `QueMe`). Nothing goes to CurseForge.
+- To upload: Actions, "Package and release", Run workflow, type the version (e.g. `0.1.0`) and pick beta or release. Add a heading for that version to `CHANGELOG.md` first, since it becomes the CurseForge changelog.
+- Before the first upload: create the CurseForge project, put its ID in `## X-Curse-Project-ID:` in both TOCs (currently `0000000`), and add the `CF_API_TOKEN` repository secret.
+- Copies installed straight from the repository show "dev build" instead of a version number.
+
+## License
+MIT, see `LICENSE`.
