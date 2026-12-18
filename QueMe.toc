@@ -3,7 +3,7 @@
 ## Notes: Get queued for battlegrounds by someone at a battlemaster, or be the queuer. Reads the Group Finder and chat in every language, across layers.
 ## Author: Connor
 ## Version: @project-version@
-## X-Curse-Project-ID: 0000000
+## X-Curse-Project-ID: 1885420
 ## SavedVariables: QueMeDB
 ## IconTexture: Interface\Icons\INV_BannerPVP_02
 

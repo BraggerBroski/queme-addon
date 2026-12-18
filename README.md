@@ -33,7 +33,7 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 ## Releases
 - Every push to `main` builds a test copy (Actions, "Package and release", artifact `QueMe`). Nothing goes to CurseForge.
 - To upload: Actions, "Package and release", Run workflow, type the version (e.g. `0.1.0`) and pick beta or release. Add a heading for that version to `CHANGELOG.md` first, since it becomes the CurseForge changelog.
-- Before the first upload: create the CurseForge project, put its ID in `## X-Curse-Project-ID:` in both TOCs (currently `0000000`), and add the `CF_API_TOKEN` repository secret.
+- Before the first upload: the project ID (1885420) is already in both TOCs; add the `CF_API_TOKEN` repository secret.
 - Copies installed straight from the repository show "dev build" instead of a version number.
 
 ## License
