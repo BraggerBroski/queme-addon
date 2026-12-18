@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0" stop-color="#3a3f4d"/>
+      <stop offset="1" stop-color="#14161c"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe9a3"/>
+      <stop offset="0.45" stop-color="#e0a72e"/>
+      <stop offset="1" stop-color="#8a5a12"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f8fe6"/>
+      <stop offset="1" stop-color="#16367a"/>
+    </linearGradient>
+    <linearGradient id="red" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e24a3b"/>
+      <stop offset="1" stop-color="#6e1010"/>
+    </linearGradient>
+    <linearGradient id="pole" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5a3a1e"/>
+      <stop offset="0.5" stop-color="#a0703d"/>
+      <stop offset="1" stop-color="#4a2e16"/>
+    </linearGradient>
+    <radialGradient id="lens" cx="40%" cy="35%" r="70%">
+      <stop offset="0" stop-color="#e9fbff" stop-opacity="0.85"/>
+      <stop offset="0.5" stop-color="#8fd3f0" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#1f6a96" stop-opacity="0.65"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <!-- frame -->
+  <rect x="8" y="8" width="496" height="496" rx="72" fill="url(#gold)"/>
+  <rect x="24" y="24" width="464" height="464" rx="60" fill="url(#bg)"/>
+
+  <!-- blue banner, pole leaning left -->
+  <g filter="url(#shadow)" transform="rotate(-16 256 470)">
+    <rect x="150" y="70" width="14" height="390" rx="6" fill="url(#pole)"/>
+    <circle cx="157" cy="66" r="14" fill="url(#gold)"/>
+    <path d="M164 92 C215 80 250 104 300 92 L300 252 L268 226 L236 262 C210 250 190 258 164 262 Z" fill="url(#blue)" stroke="#0b1d44" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M164 104 C215 92 250 116 288 106" fill="none" stroke="url(#gold)" stroke-width="6"/>
+    <!-- simple shield-and-star emblem -->
+    <path d="M232 132 L232 178 Q232 206 206 216 Q180 206 180 178 L180 132 Z" fill="none" stroke="url(#gold)" stroke-width="7" transform="translate(26 0)"/>
+    <path d="M232 148 l6 14 15 1 -12 9 4 15 -13 -8 -13 8 4 -15 -12 -9 15 -1z" fill="url(#gold)"/>
+  </g>
+
+  <!-- red banner, pole leaning right -->
+  <g filter="url(#shadow)" transform="rotate(16 256 470)">
+    <rect x="348" y="70" width="14" height="390" rx="6" fill="url(#pole)"/>
+    <circle cx="355" cy="66" r="14" fill="url(#gold)"/>
+    <path d="M348 92 C297 80 262 104 212 92 L212 252 L244 226 L276 262 C302 250 322 258 348 262 Z" fill="url(#red)" stroke="#3d0707" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M348 104 C297 92 262 116 224 106" fill="none" stroke="url(#gold)" stroke-width="6"/>
+    <!-- crossed tusks emblem (own design) -->
+    <path d="M248 214 C246 172 262 142 300 124 C278 146 268 176 266 214 Z" fill="url(#gold)" stroke="#5a3a0a" stroke-width="2"/>
+    <path d="M312 214 C314 172 298 142 260 124 C282 146 292 176 294 214 Z" fill="url(#gold)" stroke="#5a3a0a" stroke-width="2"/>
+    <rect x="244" y="206" width="72" height="12" rx="5" fill="url(#gold)" stroke="#5a3a0a" stroke-width="2"/>
+  </g>
+
+  <!-- magnifying glass -->
+  <g filter="url(#shadow)">
+    <line x1="300" y1="404" x2="378" y2="452" stroke="#3a2410" stroke-width="40" stroke-linecap="round" transform="rotate(10 300 404)"/>
+    <line x1="300" y1="404" x2="378" y2="452" stroke="url(#pole)" stroke-width="32" stroke-linecap="round" transform="rotate(10 300 404)"/>
+    <line x1="296" y1="400" x2="322" y2="420" stroke="url(#gold)" stroke-width="40" stroke-linecap="butt" transform="rotate(10 300 404)"/>
+    <circle cx="240" cy="334" r="90" fill="url(#lens)"/>
+    <circle cx="240" cy="334" r="90" fill="none" stroke="url(#gold)" stroke-width="20"/>
+    <circle cx="240" cy="334" r="79" fill="none" stroke="#5a3a0a" stroke-width="3" opacity="0.6"/>
+    <path d="M186 304 A60 60 0 0 1 234 274" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" opacity="0.85"/>
+    <circle cx="184" cy="328" r="6" fill="#ffffff" opacity="0.75"/>
+  </g>
+</svg>
