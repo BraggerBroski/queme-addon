@@ -22,8 +22,18 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 - **Group Finder**: battleground listings (and any listing whose title or comment mentions a BG), with the language filter set to every language. Press **Scan Group Finder**, or just search in the Group Finder yourself and Que Me reads the results.
 - **Chat**: posts in any public channel that mention a BG and queuing, in English, German, French, Spanish, Portuguese, Italian, Russian, Korean and Chinese. Non-addon players get a **Whisper** / **Invite** button.
 
+## Leaderboard and profiles
+- After each battleground, every Que Me player in it records the final scoreboard. One of them shares it on the hidden channel; the others send a short "I saw this too". A match counts once 2 or more Que Me players report the same scoreboard (Options: 2 to 5).
+- The **Leaderboard** tab ranks this week's verified matches by damage, healing, killing blows, wins or win ratio, filtered by role, class, battleground and bracket. Weeks follow the game's weekly reset (Tuesday on US realms).
+- Profiles (Profile button, tooltip line, right-click menu, `/qm profile`) show per-battleground stats, queuer reputation and weekly awards.
+- **Hide my profile** takes you off the board; unhiding starts your board stats from zero.
+- Leaderboard data needs addon messages in the hidden channel; in "text mode" it falls back to guild only.
+
 ## Commands
-`/qm` open · `/qm host` · `/qm find` · `/qm scan` · `/qm stop` · `/qm status` · `/qm minimap`
+`/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm minimap`
+
+## Tests
+`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings and awards. It stubs the game API, so it is not a substitute for testing in game.
 
 ## Known limits
 - Forever's patch notes say addon messages in custom channels were being re-enabled in Update 1. If your server still blocks them, `/qm status` shows "text mode": button presses then send hidden tagged text instead, and whispers still carry requests and picks.

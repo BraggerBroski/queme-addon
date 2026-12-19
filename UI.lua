@@ -5,7 +5,7 @@ local band, bor, bxor = bit.band, bit.bor, bit.bxor
 
 local ROWS = 9
 local ROW_H = 26
-local W, H = 600, 500
+local W, H = 640, 520
 
 local ui = {}
 QM.ui = ui
@@ -306,6 +306,100 @@ local function BuildHost(p)
 end
 
 ------------------------------------------------------------------------
+-- Leaderboard tab
+------------------------------------------------------------------------
+local STATS = { "dmg", "heal", "kb", "w", "ratio" }
+local ROLES = { "ALL", "HEAL", "DPS" }
+local ROLE_TEXT = { ALL = "All roles", HEAL = "Healers", DPS = "DPS" }
+local CLASS_CHOICES = { "ALL", "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local BRACKETS = { "MINE", "ALL", 10, 20, 30, 40, 50, 60 }
+
+local function cycle(list, cur)
+    for i, v in ipairs(list) do if v == cur then return list[i % #list + 1] end end
+    return list[1]
+end
+
+local function boardOpt()
+    local b = QM.db.board
+    local br = b.bracket
+    if br == "MINE" then br = QM:Bracket() end
+    return { stat = b.stat, role = b.role, class = b.class, bg = b.bg, bracket = br }
+end
+
+local function statValue(a, stat)
+    if stat == "ratio" then return QM:Pct(a.w, a.g) end
+    if stat == "w" then return tostring(a.w) end
+    if stat == "kb" then return tostring(a.kb) end
+    return QM:Num(a[stat])
+end
+
+local function BuildBoard(p)
+    local defs = {
+        { "stat", STATS, function(v) return "Rank by: " .. QM.STAT_TEXT[v] end },
+        { "role", ROLES, function(v) return ROLE_TEXT[v] end },
+        { "class", CLASS_CHOICES, function(v) return v == "ALL" and "All classes" or QM:ClassColor(v, QM:ClassName(v)) end },
+        { "bg", { "ALL", "WSG", "AB", "DI", "AV" }, function(v) return v == "ALL" and "All battlegrounds" or QM:BGName(v) end },
+        { "bracket", BRACKETS, function(v)
+            if v == "MINE" then return "My bracket (" .. QM:BracketText(QM:Bracket()) .. ")" end
+            if v == "ALL" then return "All brackets" end
+            return "Bracket " .. QM:BracketText(v)
+        end },
+    }
+    ui.boardBtns = {}
+    local widths = { 150, 90, 100, 130, 130 }
+    local prev
+    for i, d in ipairs(defs) do
+        local b = Button(p, "", widths[i], 22)
+        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 10, -6) end
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:SetScript("OnClick", function(_, button)
+            local list, cur = d[2], QM.db.board[d[1]]
+            if button == "RightButton" then
+                -- Right-click steps backwards.
+                local idx = 1
+                for j, v in ipairs(list) do if v == cur then idx = j end end
+                QM.db.board[d[1]] = list[(idx - 2) % #list + 1]
+            else
+                QM.db.board[d[1]] = cycle(list, cur)
+            end
+            ui.boardList.offset = 0
+            QM:Changed()
+        end)
+        b.def = d
+        ui.boardBtns[i] = b
+        prev = b
+    end
+    Tooltip(ui.boardBtns[1], "Rank by", "Click to change, right-click to go back. Win ratio needs a few games this week to rank (set in Options).")
+
+    ui.boardList = List(p, -34, {
+        { "#", 0, 26 }, { "Player", 28, 150 }, { "Stat", 180, 80 }, { "Games", 262, 46 }, { "W-L", 310, 60 }, { "Win %", 372, 50 },
+    }, function(r, a)
+        local me = QM:IsMe(a.name)
+        r.cells[1]:SetText(a.rank)
+        r.cells[2]:SetText((me and "|cffffd100>|r " or "") .. QM:ClassColor(a.class, QM:Short(a.name)))
+        r.cells[3]:SetText(statValue(a, QM.db.board.stat))
+        r.cells[4]:SetText(a.g)
+        r.cells[5]:SetText(a.w .. "-" .. (a.g - a.w))
+        r.cells[6]:SetText(QM:Pct(a.w, a.g))
+        setButton(r.btn1, nil)
+        setButton(r.btn2, "Profile", function() QM:ShowProfile(a.name) end)
+    end)
+
+    ui.myProfileBtn = Button(p, "My profile", 100, 22)
+    ui.myProfileBtn:SetPoint("BOTTOMLEFT", 10, 12)
+    ui.myProfileBtn:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+
+    ui.syncBtn = Button(p, "Sync now", 90, 22)
+    ui.syncBtn:SetPoint("LEFT", ui.myProfileBtn, "RIGHT", 6, 0)
+    ui.syncBtn:SetScript("OnClick", function() QM:RequestSync(); QM:BroadcastProfile(); QM:Print("Asked other Que Me users for this week's matches.") end)
+    Tooltip(ui.syncBtn, "Sync now", "Asks other Que Me users on the realm for matches you missed. This also happens on its own after you log in.")
+
+    ui.boardStatus = Label(p, "", "GameFontDisableSmall")
+    ui.boardStatus:SetPoint("BOTTOMRIGHT", -12, 18)
+    ui.boardStatus:SetJustifyH("RIGHT")
+end
+
+------------------------------------------------------------------------
 -- Options tab
 ------------------------------------------------------------------------
 local function BuildOptions(p)
@@ -332,15 +426,40 @@ local function BuildOptions(p)
     mm:SetPoint("TOPLEFT", 12, -10 - #opts * 28)
     ui.mmCheck = mm
 
+    local hide = Check(p, "Hide my profile (takes me off the leaderboard; unhiding starts my leaderboard stats from zero)", function(on)
+        QM:SetProfileHidden(on)
+    end)
+    hide:SetPoint("TOPLEFT", 12, -10 - (#opts + 1) * 28)
+    ui.hideCheck = hide
+
+    local function stepper(text, x, y, key, lo, hi, tip)
+        local l = Label(p, text, "GameFontNormalSmall")
+        l:SetPoint("TOPLEFT", x, y)
+        local minus = Button(p, "-", 22, 20); minus:SetPoint("LEFT", l, "RIGHT", 8, 0)
+        local val = Label(p, "", "GameFontHighlight"); val:SetPoint("LEFT", minus, "RIGHT", 8, 0)
+        local plus = Button(p, "+", 22, 20); plus:SetPoint("LEFT", minus, "RIGHT", 30, 0)
+        local function set(n) QM.db[key] = math.max(lo, math.min(hi, n)); QM:Changed() end
+        minus:SetScript("OnClick", function() set((QM.db[key] or lo) - 1) end)
+        plus:SetScript("OnClick", function() set((QM.db[key] or lo) + 1) end)
+        Tooltip(plus, text, tip)
+        return val
+    end
+    local y = -16 - (#opts + 2) * 28
+    ui.witText = stepper("Match counts when Que Me players agree:", 16, y, "minWitnesses", 2, 5,
+        "How many Que Me players in the same match must report the same scoreboard before it counts (2 to 5). Higher is harder to fake but needs more Que Me users per match.")
+    ui.ratioText = stepper("Games to rank on Win ratio:", 340, y, "minRatioGames", 1, 20,
+        "Players need this many games this week to show on the Win ratio board (1 to 20).")
+
     local help = Label(p, "", "GameFontHighlightSmall")
-    help:SetPoint("TOPLEFT", 16, -30 - (#opts + 1) * 28)
+    help:SetPoint("TOPLEFT", 16, -36 - (#opts + 3) * 28)
     help:SetWidth(W - 40)
     help:SetText(
         "|cffffd100How it works|r\n" ..
         "Queuer: stand at a battlemaster (or a world queue point), open the Be the Queuer tab, pick your battlegrounds, max people and tip, then Start queuing. Pick players from the list, then press Join as Group at the battlemaster.\n\n" ..
         "Que Me: choose Healer or DPS and your battlegrounds, then Sign me up. Queuers see you, and you can ask any queuer for a spot. When you're picked you get an invite (accepted for you if the option above is on).\n\n" ..
         "Que Me users talk through a hidden channel, whispers and guild, so it works across layers. Group Finder and chat posts from people without the addon show up too; use Whisper/Invite for them.\n\n" ..
-        "Commands: /qm, /qm host, /qm find, /qm scan, /qm stop, /qm status, /qm minimap")
+        "Leaderboard: after each battleground, Que Me players in it share the final scoreboard. A match counts once enough of them report the same one. Boards reset at the weekly reset.\n\n" ..
+        "Commands: /qm, /qm host, /qm find, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm minimap")
 end
 
 ------------------------------------------------------------------------
@@ -407,10 +526,10 @@ function QM:InitUI()
     ui.frame = f
 
     ui.tabs, ui.panels = {}, {}
-    local tabDefs = { { "find", "Find a Queuer (Que Me)" }, { "host", "Be the Queuer" }, { "options", "Options" } }
+    local tabDefs = { { "find", "Find a Queuer (Que Me)", 170 }, { "host", "Be the Queuer", 130 }, { "board", "Leaderboard", 110 }, { "options", "Options", 80 } }
     local prev
     for _, def in ipairs(tabDefs) do
-        local b = Button(f, def[2], def[1] == "options" and 90 or 180, 24)
+        local b = Button(f, def[2], def[3], 24)
         if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 12, -30) end
         b:SetScript("OnClick", function() QM:ShowTab(def[1]) end)
         ui.tabs[def[1]] = b
@@ -423,6 +542,7 @@ function QM:InitUI()
     end
     BuildFind(ui.panels.find)
     BuildHost(ui.panels.host)
+    BuildBoard(ui.panels.board)
     BuildOptions(ui.panels.options)
 
     f:SetScript("OnShow", function() QM:RefreshUI() end)
@@ -442,6 +562,7 @@ function QM:ToggleUI()
 end
 
 function QM:RefreshUI()
+    if self.RefreshProfile then self:RefreshProfile() end
     if not ui.frame or not ui.frame:IsShown() then return end
     local db = self.db
     local net = "Network: " .. self:NetworkStatus() .. "  |  Bracket " .. self:BracketText(self:Bracket())
@@ -465,9 +586,27 @@ function QM:RefreshUI()
             self.hosting and "Nobody signed up yet. Players who sign up or ask you show here."
             or "Press Start queuing to see who wants a queue.")
         ui.hostStatus:SetText(string.format("Group %d/%d  |  %s", self:GroupSize(), db.hostMax or 5, net))
+    elseif ui.tab == "board" then
+        for _, b in ipairs(ui.boardBtns) do b:SetText(b.def[3](db.board[b.def[1]])) end
+        local rows = self:BoardRows(boardOpt())
+        local empty
+        if self.db.hideProfile then
+            empty = "Your profile is hidden, so you're not on the board. Others still show."
+        end
+        if #rows == 0 then
+            empty = (db.board.stat == "ratio" and ("Nobody has " .. (db.minRatioGames or 5) .. "+ verified games this week for these filters.")
+                or "No verified matches this week for these filters yet. Matches count once Que Me players in them agree.")
+        end
+        ui.boardList:Fill(rows, empty or "")
+        local ws = self:WeekStart()
+        ui.boardStatus:SetText(string.format("Resets in %s  |  %d verified matches this week  |  %s",
+            self:Duration(ws + 7 * 86400 - self:Now()), self:VerifiedThisWeek(), self:NetworkStatus()))
     elseif ui.tab == "options" then
         for _, c in ipairs(ui.optChecks) do c:SetChecked(db[c.key] and true or false) end
         ui.mmCheck:SetChecked(not db.minimap.hide)
+        ui.hideCheck:SetChecked(db.hideProfile and true or false)
+        ui.witText:SetText(db.minWitnesses or 2)
+        ui.ratioText:SetText(db.minRatioGames or 5)
     end
 end
 
@@ -514,6 +653,7 @@ function QM:CreateMinimapButton()
         GameTooltip:SetText("Que Me")
         GameTooltip:AddLine("Left-click: open", 1, 1, 1)
         GameTooltip:AddLine("Right-click: Be the Queuer", 1, 1, 1)
+        GameTooltip:AddLine("/qm board: Leaderboard", 1, 1, 1)
         if QM.hosting then GameTooltip:AddLine("You are queuing (" .. QM:GroupSize() .. "/" .. QM.db.hostMax .. ")", 0.2, 1, 0.6) end
         if QM.seeking then GameTooltip:AddLine("Signed up as Que Me", 0.2, 1, 0.6) end
         GameTooltip:AddLine(QM:CountListings() .. " queuers listed", 0.8, 0.8, 0.8)

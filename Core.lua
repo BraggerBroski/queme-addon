@@ -39,6 +39,10 @@ local defaults = {
     allLanguages = true,
     sound = true,
     minimap = { angle = 200, hide = false },
+    hideProfile = false,
+    minWitnesses = 2,           -- Que Me players who must report the same scoreboard
+    minRatioGames = 5,          -- games needed to rank on Win ratio
+    board = { stat = "dmg", role = "ALL", class = "ALL", bg = "ALL", bracket = "MINE" },
 }
 
 local band, bor = bit.band, bit.bor
@@ -138,6 +142,8 @@ function QM:GroupSize()
 end
 
 function QM:Invite(name)
+    -- Remember who I picked, so a tip they trade me counts toward my reputation.
+    if self.S and name then self.S.picked[self:FullName(name)] = self.Now and self:Now() or time() end
     if C_PartyInfo and C_PartyInfo.InviteUnit then
         C_PartyInfo.InviteUnit(name)
     elseif InviteUnit then
@@ -178,6 +184,7 @@ end
 ------------------------------------------------------------------------
 function QM:StartHosting()
     self.hosting = true
+    self.groupCounted = nil
     self.seeking = false
     self:BroadcastListing(true)
     self:Print(string.format("You are now a Queuer for %s (%s), up to %d people, tip %s.",
@@ -273,7 +280,10 @@ function events:ADDON_LOADED(name)
     if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
         C_ChatInfo.RegisterAddonMessagePrefix(QM.PREFIX)
     end
+    if QM.InitStats then QM:InitStats() end
+    if QM.InitSync then QM:InitSync() end
     if QM.InitComm then QM:InitComm() end
+    if QM.InitProfileUI then QM:InitProfileUI() end
     if QM.InitScanner then QM:InitScanner() end
     if QM.InitUI then QM:InitUI() end
 end
@@ -289,6 +299,7 @@ function events:GROUP_ROSTER_UPDATE()
         for name, p in pairs(QM.players) do
             if p.status == "invited" and (UnitInParty(QM:Short(name)) or UnitInRaid(QM:Short(name))) then
                 p.status = "joined"
+                if QM.CountGroupFormed then QM:CountGroupFormed() end
             end
         end
         if QM.lastRosterBroadcast == nil or GetTime() - QM.lastRosterBroadcast > 5 then
@@ -361,6 +372,21 @@ SlashCmdList.QUEME = function(msg)
     elseif msg == "status" then
         QM:Print(string.format("Network: %s. Hosting: %s. Signed up: %s. Listings: %d.",
             QM:NetworkStatus(), tostring(QM.hosting or false), tostring(QM.seeking or false), QM:CountListings()))
+    elseif msg == "stats" then
+        QM:PrintStatsStatus()
+    elseif msg == "board" or msg == "leaderboard" then
+        QM:ShowUI("board")
+    elseif msg:match("^profile") then
+        local name = msg:match("^profile%s+(%S+)")
+        if name then
+            name = name:sub(1, 1):upper() .. name:sub(2)
+        elseif UnitIsPlayer("target") then
+            local n, r = UnitName("target")
+            name = r and r ~= "" and (n .. "-" .. r) or n
+        else
+            name = UnitName("player")
+        end
+        QM:ShowProfile(name)
     elseif msg == "minimap" then
         QM.db.minimap.hide = not QM.db.minimap.hide
         if QM.UpdateMinimapButton then QM:UpdateMinimapButton() end
