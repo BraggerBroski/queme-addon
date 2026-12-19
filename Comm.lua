@@ -47,6 +47,7 @@ function QM:JoinNetwork()
             local frame = _G["ChatFrame" .. i]
             if frame and ChatFrame_RemoveChannel then pcall(ChatFrame_RemoveChannel, frame, QM.CHANNEL) end
         end
+        if QM.StartStatsSync then QM:StartStatsSync() end
         if QM:GetChannelId() then
             QM:ProbeChannel()
             QM:Broadcast(QM:Encode("REQ", UnitFactionGroup("player"), QM:Bracket()), false)
@@ -205,6 +206,7 @@ end
 function handlers.ACCEPT(sender, t)
     local tip = tonumber(t[2]) or 0
     QM.applied[sender] = { time = time(), status = "accepted", tip = tip }
+    if QM.S then QM.S.pickedBy[sender] = QM:Now() end
     local msg = QM:Short(sender) .. " picked you for " .. (t[3] or "BGs") .. "! An invite is coming."
     if tip > 0 then msg = msg .. " They asked for a " .. tip .. "g tip." end
     QM:Notify(msg)
