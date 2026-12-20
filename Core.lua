@@ -82,10 +82,17 @@ function QM:FullName(name)
     return name
 end
 
+local function normRealm(r) return (r or ""):gsub("[%s%-']", ""):lower() end
+
+-- Name for display: drop the realm when it's my own realm.
 function QM:Short(name)
     if not name then return "?" end
+    local base, realm = name:match("^([^%-]+)%-(.+)$")
+    if not base then return name end
+    local _, myRealm = self:PlayerName()
+    if normRealm(realm) == normRealm(myRealm) then return base end
     if Ambiguate then return Ambiguate(name, "none") end
-    return (name:gsub("%-.*$", ""))
+    return name
 end
 
 function QM:IsMe(name)
