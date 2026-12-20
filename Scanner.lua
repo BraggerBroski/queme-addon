@@ -90,10 +90,10 @@ end
 ------------------------------------------------------------------------
 -- Chat
 ------------------------------------------------------------------------
--- Only real players: character names never contain spaces, and chat from
--- anything else (pets, NPCs, Battle.net or community names) has another GUID type.
+-- Only real players: chat from anything else (pets, NPCs) has another GUID type.
+-- (WoW Forever names have a space between first name and surname.)
 function QM:IsPlayerSender(sender, guid)
-    if not sender or sender == "" or sender:find("%s") then return false end
+    if not sender or sender == "" then return false end
     if guid and guid ~= "" and not guid:find("^Player%-") then return false end
     return true
 end

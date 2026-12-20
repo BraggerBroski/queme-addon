@@ -142,9 +142,26 @@ A.QM:SetProfileHidden(false)
 H.advance(30)
 assert(B.QM:GetGear("Alice-Realm"), "unhiding should share gear again")
 print("gear ok")
+
+-- WoW Forever: "First Surname" names, no realms.
+local D = H.newClient("Dana", "Realm", 60, "MAGE", "Stone")
+D.online = false
+local QD = D.QM
+assert(QD:Surnames(), "should detect Forever surnames")
+assert(QD:MyName() == "Dana Stone", QD:MyName())
+assert(QD:FullName("Bob Smith") == "Bob Smith")
+assert(QD:FullName("Bob Smith-Stone") == "Bob Smith", "old surname-as-realm suffix should go")
+assert(QD:FullName("Bob Smith-Realm") == "Bob Smith")
+assert(QD:FullName("  Bob Smith ") == "Bob Smith")
+assert(QD:IsMe("Dana Stone") and QD:IsMe("Dana-Stone") and QD:IsMe("dana stone") and not QD:IsMe("Dana Smith"))
+assert(QD:Short("Bob Smith") == "Bob Smith" and QD:Target("Bob Smith") == "Bob Smith")
+assert(QD:NormName("Bob Smith") == "Bob Smith", "scoreboard names keep their space")
+assert(QD:TypedName("bob smith") == "Bob Smith")
+assert(QD:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "Forever names have spaces")
+assert(not A.QM:Surnames(), "normal realms are not surname mode")
+print("names ok")
 assert(A.QM:Short("Bob-Realm") == "Bob", "own realm should be dropped")
 assert(A.QM:Short("Bob") == "Bob")
-assert(not A.QM:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "names with spaces are not players")
 assert(not A.QM:IsPlayerSender("Wolf", "Pet-0-1-2-3"), "pets are not players")
 assert(A.QM:IsPlayerSender("Bob", "Player-1-0000ABCD") and A.QM:IsPlayerSender("Bob-Realm", nil))
 

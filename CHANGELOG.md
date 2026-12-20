@@ -1,5 +1,11 @@
 # Que Me
 
+## v0.3.5
+### Fixed
+- **WoW Forever first and last names.** Que Me treated the surname as a realm, so names showed as "Bragger Broski-Broski", whispers and invites went to players who don't exist, and players looked like strangers to their own profile. Names are now kept whole ("Bragger Broski") everywhere: lists, profiles, whispers, invites, the leaderboard, gear and messages between Que Me users. `/qm profile first last` and the profile search take full names.
+- Chat from players with a surname is read again (0.3.3 wrongly skipped names with a space). Pets and NPCs are still ignored.
+- Because the old data used the wrong names, leaderboard stats from before this update are cleared once. Your queuer counts (groups formed, queues popped, tips) are kept.
+
 ## v0.3.4
 ### Fixed
 - **List in Group Finder** no longer asks you to paste: the game blocks pasting into the Group Finder description. It now shows a short line to type instead (like "Que Me queuer: AB, need 3, tip 5g"). The description is optional, and Que Me users see your listing either way.

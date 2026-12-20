@@ -106,7 +106,7 @@ C_Timer.NewTicker(1, function()
 end)
 
 function QM:StatsSend(msg, target)
-    queue[#queue + 1] = { msg = msg, chatType = target and "WHISPER" or "BROADCAST", target = target }
+    queue[#queue + 1] = { msg = msg, chatType = target and "WHISPER" or "BROADCAST", target = target and self:Target(target) }
     pump()
 end
 
@@ -189,7 +189,7 @@ end
 local function gearMsgs()
     if QM.db.hideProfile or not QM.CaptureMyGear then return {} end
     QM:CaptureMyGear()
-    local g = QM:GetGear(UnitName("player"))
+    local g = QM:GetGear(QM:MyName())
     if not g then return {} end
     local ts = b36(g.t or QM:Now())
     local chunks = QM:GearChunks(g.items, MAX_LEN - 20 - #ts)
@@ -217,7 +217,7 @@ function QM:Rate(queuer, v)
         self:Print("You can rate a queuer only after they've picked you (within the last week).")
         return
     end
-    local me = self:FullName(UnitName("player"))
+    local me = self:MyName()
     self.S.ratings[queuer] = self.S.ratings[queuer] or {}
     self.S.ratings[queuer][me] = { v = v, t = self:Now() }
     self:StatsSend(enc("V", queuer, v))
