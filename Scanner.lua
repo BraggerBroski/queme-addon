@@ -90,8 +90,17 @@ end
 ------------------------------------------------------------------------
 -- Chat
 ------------------------------------------------------------------------
-function QM:OnChat(msg, sender, channelName)
+-- Only real players: character names never contain spaces, and chat from
+-- anything else (pets, NPCs, Battle.net or community names) has another GUID type.
+function QM:IsPlayerSender(sender, guid)
+    if not sender or sender == "" or sender:find("%s") then return false end
+    if guid and guid ~= "" and not guid:find("^Player%-") then return false end
+    return true
+end
+
+function QM:OnChat(msg, sender, channelName, guid)
     if not self.db or not self.db.scanChat or not msg or not sender then return end
+    if not self:IsPlayerSender(sender, guid) then return end
     if self:IsMe(self:FullName(sender)) then return end
     local mask, any, lower = self:DetectBGs(msg)
     if not any then return end
@@ -303,9 +312,9 @@ function QM:InitScanner()
             end
             return
         end
-        local msg, sender, _, _, _, _, _, _, baseName = ...
+        local msg, sender, _, _, _, _, _, _, baseName, _, _, guid = ...
         if event == "CHAT_MSG_CHANNEL" and baseName and baseName:lower() == QM.CHANNEL:lower() then return end
-        QM:OnChat(msg, sender, baseName or event)
+        QM:OnChat(msg, sender, baseName or event, guid)
     end)
     C_Timer.After(5, function() QM:ApplyAllLanguages() end)
 end

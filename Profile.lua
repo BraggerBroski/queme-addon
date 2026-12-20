@@ -408,14 +408,26 @@ function QM:RefreshProfile()
     local bits = {}
     if card.level and card.level > 0 then bits[#bits + 1] = "Level " .. card.level end
     if P.class then bits[#bits + 1] = className(P.class) end
-    bits[#bits + 1] = card.addon and "|cff33ff99Que Me user|r" or "|cffaaaaaaSeen in matches|r"
+    bits[#bits + 1] = card.addon and "|cff33ff99Que Me user|r"
+        or (P.life and "|cffaaaaaaSeen in matches|r" or "|cffaaaaaaNot using Que Me|r")
     local line2 = {}
     if P.role then line2[#line2 + 1] = "Usual role: " .. (P.role == "HEAL" and "|cff33ff99Healer|r" or "|cffff6060DPS|r") end
     if P.fav then line2[#line2 + 1] = "Favourite: " .. self:BGName(P.fav) end
     if P.life and P.life.streak then line2[#line2 + 1] = "Win streak: " .. P.life.streak .. " (best " .. (P.life.best or 0) .. ")" end
     local gear = self:GetGear(P.name)
-    if not P.known and not gear then line2[#line2 + 1] = "|cffaaaaaaNothing known about this player yet.|r" end
-    pf.sub:SetText(table.concat(bits, "  ·  ") .. "\n" .. table.concat(line2, "  ·  "))
+    if not P.known and not gear then
+        line2[#line2 + 1] = "|cffaaaaaaNo stats yet. Target them and press Inspect to see their gear.|r"
+    end
+    -- Players found through chat or the Group Finder: show what they posted.
+    local post
+    local pl = self.players[P.name]
+    if pl and pl.note and pl.note ~= "" then post = pl.note end
+    for _, e in pairs(self.listings) do
+        if not post and e.name == P.name and e.note and e.note ~= "" then post = e.note end
+    end
+    local text = table.concat(bits, "  ·  ") .. "\n" .. table.concat(line2, "  ·  ")
+    if post then text = text .. "\n|cffaaaaaaTheir post:|r " .. post:sub(1, 80) end
+    pf.sub:SetText(text)
 
     for _, c in ipairs(pf.cards) do c:SetShown(not hiddenFromMe) end
     pf.gearBox:SetShown(not hiddenFromMe)

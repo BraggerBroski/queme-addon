@@ -10,7 +10,7 @@ do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local v = getMeta and getMeta(ADDON, "Version")
     if not v or v == "" or v:find("project%-version") then v = "dev build" end
-    QM.version = v
+    QM.version = (v:gsub("^v", ""))   -- release tags already start with "v"
 end
 QM.PREFIX = "QueMe"
 QM.CHANNEL = "QueMeNet"

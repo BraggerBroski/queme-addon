@@ -1,6 +1,11 @@
 # Que Me
 
 ## v0.3.3
+### Fixed
+- Odd names (with spaces, like "Blamethe Pet-Broski") showing up as chat sign-ups on Be the Queuer. Que Me now only reads chat from real players, not pets, NPCs or community names.
+- Profiles of players who don't use Que Me no longer look broken: they say "Not using Que Me", show what the player posted, and point you to Inspect for their gear.
+- The version showed as "vv0.3.2-beta".
+
 ### Changed
 - **List in Group Finder** replaces Post to LFG on the Be the Queuer tab. Instead of posting in the LookingForGroup channel, it helps you list your group under Battlegrounds in the Group Finder: it writes the description (battlegrounds, level, group size, how many more you need, your tip and a line about Que Me), selected and ready to copy, with the steps to paste it. The button shows "Listed in Group Finder" once your listing is up.
 - The game only lets its own Group Finder window create listings and fill in their description, so Que Me can't list you on its own. Doing it any other way would break the Group Finder's List button.

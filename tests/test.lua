@@ -142,6 +142,9 @@ A.QM:SetProfileHidden(false)
 H.advance(30)
 assert(B.QM:GetGear("Alice-Realm"), "unhiding should share gear again")
 print("gear ok")
+assert(not A.QM:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "names with spaces are not players")
+assert(not A.QM:IsPlayerSender("Wolf", "Pet-0-1-2-3"), "pets are not players")
+assert(A.QM:IsPlayerSender("Bob", "Player-1-0000ABCD") and A.QM:IsPlayerSender("Bob-Realm", nil))
 
 -- LFG post text: short enough for chat, and other Que Me users read it as a queuer.
 A.QM.db.hostBGs = 0xFF; A.QM.db.hostMax = 40; A.QM.db.hostTip = 99999
