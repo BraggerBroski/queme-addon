@@ -87,6 +87,7 @@ function QM:InitStats()
         end)
     end
     self:PruneStats()
+    self:RekeyMatches()
     self:CheckWeekRollover()
     if self.UpdateAchievements then self:UpdateAchievements(false) end
     self:SyncMyProfile()
@@ -143,15 +144,41 @@ function QM:NormName(name)
     return self:FullName(name)
 end
 
+-- Every Que Me player in the match must get the same ID, whoever they are. So the
+-- ID uses each row's first name in lower case (a name can come through as
+-- "Ann", "Ann Lee" or "Ann Lee-Lee" depending on the client), plus the small
+-- counts that are final when the match ends. Damage and healing are left out:
+-- they're big numbers that one client can read a moment before another.
+local function fpName(n)
+    return ((n or ""):match("^[^%s%-]+") or ""):lower()
+end
+
 function QM:MatchFingerprint(bg, winner, rows)
-    local sorted = {}
-    for i, r in ipairs(rows) do sorted[i] = r end
-    table.sort(sorted, function(a, b) return a.n < b.n end)
-    local parts = { bg or "?", tostring(winner) }
-    for _, r in ipairs(sorted) do
-        parts[#parts + 1] = table.concat({ r.n, r.kb, r.hk, r.d, r.dmg, r.heal }, ":")
+    local keys = {}
+    for i, r in ipairs(rows) do
+        keys[i] = table.concat({ fpName(r.n), tonumber(r.kb) or 0, tonumber(r.hk) or 0, tonumber(r.d) or 0 }, ":")
     end
-    return hash(table.concat(parts, ";"))
+    table.sort(keys)
+    return hash((bg or "?") .. ";" .. tostring(winner) .. ";" .. table.concat(keys, ";"))
+end
+
+-- Match IDs changed in 0.4.2. Give my stored, not yet verified matches their new
+-- ID so they can still be verified with players who saw the same scoreboard.
+function QM:RekeyMatches()
+    local db = self.db
+    if (db.fpVersion or 1) >= 2 then return end
+    db.fpVersion = 2
+    local moved = {}
+    for fp, m in pairs(self.S.matches) do
+        if m.complete and not m.ok and m.rows and #m.rows > 1 then
+            local nfp = self:MatchFingerprint(m.bg, m.win, m.rows)
+            if nfp ~= fp then moved[fp] = nfp end
+        end
+    end
+    for old, new in pairs(moved) do
+        if not self.S.matches[new] then self.S.matches[new] = self.S.matches[old] end
+        self.S.matches[old] = nil
+    end
 end
 
 function QM:RowRole(r)

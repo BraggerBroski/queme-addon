@@ -651,13 +651,31 @@ function QM:PrintStatsStatus()
         self:Duration(ws + 7 * 86400 - self:Now()), date("%a %b %d %H:%M", ws + 7 * 86400)))
     self:Print(string.format("Matches: %d verified this week, %d stored, %d waiting for a second Que Me player. Need %d to agree.",
         self:VerifiedThisWeek(), total, pending, self.db.minWitnesses or 2))
-    if self.lastMatch and S.matches[self.lastMatch] then
-        local m = S.matches[self.lastMatch]
+    local lastFp = self.lastMatch
+    if not (lastFp and S.matches[lastFp]) then
+        for fp, m in pairs(S.matches) do
+            if m.mine and m.complete and (not lastFp or (m.t or 0) > (S.matches[lastFp].t or 0)) then lastFp = fp end
+        end
+    end
+    if lastFp and S.matches[lastFp] then
+        local m = S.matches[lastFp]
         local withDmg = 0
         for _, r in ipairs(m.rows or {}) do if (r.dmg or 0) > 0 or (r.heal or 0) > 0 then withDmg = withDmg + 1 end end
         self:Print(string.format("Last match: %s, %d players (%d with damage or healing), vouched by %d, %s.",
             self:BGName(m.bg), #(m.rows or {}), withDmg, self:WitnessCount(m), m.ok and "verified" or "not verified yet"))
+        local names = {}
+        for n in pairs(m.wit or {}) do names[#names + 1] = self:Short(n) end
+        table.sort(names)
+        self:Print("Match ID " .. lastFp .. ", vouched by: " .. (#names > 0 and table.concat(names, ", ") or "nobody"))
     end
+    -- Other Que Me players' matches heard about recently, to compare IDs.
+    local heard = {}
+    for fp, m in pairs(S.matches) do
+        if not m.mine and self:Now() - (m.created or m.t or 0) < 6 * 3600 then
+            heard[#heard + 1] = fp .. (m.complete and "" or "*")
+        end
+    end
+    if #heard > 0 then self:Print("Heard from others (last 6h): " .. table.concat(heard, ", ")) end
     self:Print(string.format("Sync: %s, %d stats messages waiting to send. Profile %s.",
         self:NetworkStatus(), self:StatsQueueLength(), self.db.hideProfile and "hidden" or "visible"))
 end

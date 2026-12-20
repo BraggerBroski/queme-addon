@@ -248,6 +248,47 @@ QD:InviteExternal("Ann Lee")
 assert(#D.sent == 1 and D.sent[1].target == "Ann Lee", "Forever invite whisper target " .. tostring(D.sent[1] and D.sent[1].target))
 print("share ok")
 
+-- Forever: two Que Me players in the same match verify it even when their clients
+-- show names differently ("Bragger" vs "Bragger Broski") and read damage a moment apart.
+do
+  local X = H.newClient("Bragger", "Realm", 60, "PRIEST", { surname = "Broski", style = "fullname" })
+  local Y = H.newClient("Smackie", "Realm", 60, "WARRIOR", { surname = "Mcfly", style = "fullname" })
+  local function board(full, bump)
+    local rows = {}
+    local names = { "Bragger Broski", "Smackie Mcfly", "Ann Lee", "Bo Rook", "Cy Dale", "Di Fenn" }
+    for i, nm in ipairs(names) do
+      rows[i] = { name = full and nm or nm:match("^%S+"), classToken = "MAGE", faction = i % 2, killingBlows = i,
+        honorableKills = i * 2, deaths = i % 3, damageDone = 50000 * i + (bump or 0), healingDone = 1000 * i }
+    end
+    return rows
+  end
+  for _, c in ipairs({ X, Y }) do c.instType, c.instID, c.instName, c.winner = "pvp", 489, "Warsong Gulch", 1 end
+  X.score = board(true)
+  Y.score = board(false, 37)
+  X.QM:CaptureScoreboard(); Y.QM:CaptureScoreboard()
+  H.advance(120)
+  assert(X.QM.lastMatch == Y.QM.lastMatch, "Forever fingerprints differ")
+  assert(X.QM.S.matches[X.QM.lastMatch].ok and Y.QM.S.matches[Y.QM.lastMatch].ok, "Forever match not verified")
+  assert(#X.QM:BoardRows({ stat = "dmg", bracket = "ALL" }) >= 6, "Forever board empty")
+  -- Matches stored by 0.4.1 under the old ID get the new one and are offered again.
+  local rows = X.QM.S.matches[X.QM.lastMatch].rows
+  for i, c in ipairs({ X, Y }) do
+    c.QM.S.matches = {}
+    c.QM.S.seen = {}
+    c.QM.S.matches[i == 1 and "aaaaaaaa" or "bbbbbbbb"] = { bg = "WSG", win = 1, t = H.now(), rows = rows,
+      complete = true, mine = true, wit = { [c.QM:MyName()] = true }, created = H.now() }
+    c.QM.db.fpVersion = nil
+    c.QM:RekeyMatches()
+    c.QM.statsSyncStarted = nil
+    c.QM:StartStatsSync()
+  end
+  H.advance(150)
+  local nfp = X.QM:MatchFingerprint("WSG", 1, rows)
+  assert(X.QM.S.matches[nfp] and X.QM.S.matches[nfp].ok and Y.QM.S.matches[nfp].ok, "old matches verified after update")
+  X.online, Y.online = false, false
+  print("forever verify ok")
+end
+
 -- My Group: Que Me group tracking, full listing, rating after a battleground.
 do
   local G = H.newClient("Gus", "Realm", 60, "WARRIOR", { surname = "Hale", style = "fullname" })

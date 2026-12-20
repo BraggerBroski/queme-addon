@@ -58,6 +58,8 @@ local function packName(name, senderRealm)
 end
 
 local function unpackName(name, sender)
+    -- Forever has no realms: never add one (the sender's "-Surname" isn't a realm).
+    if QM:Surnames() then return QM:FullName(name) end
     if name:find("-", 1, true) then return name end
     local realm = realmOf(sender)
     return realm and (name .. "-" .. realm) or QM:FullName(name)
@@ -508,6 +510,22 @@ function QM:StartStatsSync()
     if self.statsSyncStarted then return end
     self.statsSyncStarted = true
     C_Timer.After(30, function() QM:RequestSync() end)
+    -- Offer my recent matches that nobody has vouched for yet, newest first, so a
+    -- teammate who came online later (or updated Que Me) can still verify them.
+    C_Timer.After(45, function()
+        local list = {}
+        for fp, m in pairs(QM.S.matches) do
+            if m.mine and m.complete and not m.ok and QM:Now() - (m.t or 0) < 3 * 86400 then
+                list[#list + 1] = { fp = fp, t = m.t or 0 }
+            end
+        end
+        table.sort(list, function(a, b) return a.t > b.t end)
+        for i = 1, math.min(5, #list) do
+            local m = QM.S.matches[list[i].fp]
+            m.fullFrom = nil
+            QM:ShareMatch(list[i].fp)
+        end
+    end)
     C_Timer.After(40, function() QM:BroadcastProfile(); QM:BroadcastGear() end)
     C_Timer.NewTicker(1200, function()
         QM:PruneStats()
