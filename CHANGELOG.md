@@ -1,5 +1,15 @@
 # Que Me
 
+## v0.3.8
+### New
+- **Achievements** on the General tab, in place of What's new: 22 personal battleground feats to show you try hard. For example: 100k / 200k / 400k damage in one battleground, 150k / 300k / 500k healing, 15 and 30 killing blows, 75 honorable kills, winning without dying, topping the scoreboard for damage, healing or killing blows, win streaks of 3, 5 and 10, winning every battleground, 10 and 100 battlegrounds played, a weekly award, forming 10 groups and 10 thumbs up. Hover an icon for what it takes and how close you are. You get an alert when one unlocks.
+- **Win streak tracker and personal bests**: your current and best win streak, and your best damage, healing, killing blows and honorable kills in one battleground.
+- Profiles show other players' achievements and best win streak.
+
+### Changed
+- **Reputation goes both ways.** Queuers can now give thumbs up or down to the players they picked, not just the other way round. The profile card is now called Reputation.
+- What's new is no longer on the General tab (it didn't fit). Release notes stay on the CurseForge page.
+
 ## v0.3.7
 ### Fixed
 - **"Bragger Broski-Broski" is gone for good.** On the live Forever client the game reports the surname in a different place than Que Me expected, so 0.3.5 didn't notice it was running on Forever and kept adding the surname as a realm. Que Me now recognises the Forever client directly and never adds a "-Name" to anyone. Clicking your own character, whispers, invites and profile requests all use the full first and last name.

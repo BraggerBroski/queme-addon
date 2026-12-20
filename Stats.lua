@@ -85,9 +85,10 @@ function QM:InitStats()
             QM:Print("Que Me now handles Forever's first and last names. Leaderboard stats from before this update were cleared; your queuer counts are kept.")
         end)
     end
-    self:SyncMyProfile()
     self:PruneStats()
     self:CheckWeekRollover()
+    if self.UpdateAchievements then self:UpdateAchievements(false) end
+    self:SyncMyProfile()
 end
 
 function QM:SyncMyProfile()
@@ -101,6 +102,10 @@ function QM:SyncMyProfile()
     p.level, p.class = UnitLevel("player"), classFile
     p.t = self:Now()
     p.addon = true
+    if self.AchievementMask then
+        p.ach = self:AchievementMask()
+        p.bestStreak = self.S.ach and self.S.ach.bestStreak or 0
+    end
     self.S.profiles[me] = p
     return p
 end
@@ -213,6 +218,7 @@ function QM:CaptureScoreboard()
     m.wit[me] = true
     m.mine = true
     self.lastMatch = fp
+    if self.RecordMyMatch then self:RecordMyMatch(fp, m) end
     self:Print(string.format("Recorded %s (%d players). It counts once %d Que Me players in it agree.",
         self:BGName(bg), #rows, self.db.minWitnesses or 2))
     self:CheckVerified(fp)
@@ -378,6 +384,7 @@ function QM:CheckWeekRollover()
             while #list > 30 do table.remove(list, 1) end
         end
     end
+    if self.UpdateAchievements then self:UpdateAchievements(true) end
 end
 
 ------------------------------------------------------------------------
@@ -420,6 +427,7 @@ function QM:CountGroupFormed()
     if self.groupCounted then return end
     self.groupCounted = true
     self.S.me.groups = (self.S.me.groups or 0) + 1
+    if self.UpdateAchievements then self:UpdateAchievements(true) end
     self:ProfileChanged()
 end
 

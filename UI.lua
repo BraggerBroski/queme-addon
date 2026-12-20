@@ -483,37 +483,8 @@ local function BuildOptions(p)
 end
 
 ------------------------------------------------------------------------
--- General tab: quick options, my stats, what's new
+-- General tab: quick options, my week, achievements
 ------------------------------------------------------------------------
--- Shown on the General tab. Keep the newest version first.
-local WHATS_NEW = {
-    { "0.3.7", {
-        "Fixed: Forever first and last names no longer get \"-Surname\" added (no more \"Bragger Broski-Broski\").",
-    } },
-    { "0.3.6", {
-        "Share my rank on the Leaderboard, and Share award on your profile, post to guild, party or battleground chat. You see the message first.",
-        "Tell my guild button (and /qm guild) posts a short note about Que Me to guild chat.",
-        "Whispers and invites to players without Que Me get a short line saying they came from Que Me. Turn it off in Options.",
-    } },
-    { "0.3.5", {
-        "Full Forever names (first and last) work everywhere: whispers, invites, profiles and the leaderboard.",
-        "Leaderboard stats from before this update were cleared once, because they used the wrong names.",
-    } },
-    { "0.3.3", {
-        "Queuers: List in Group Finder button on Be the Queuer. It gives you the steps and a short description to type, and shows when you're listed.",
-    } },
-    { "0.3.1", {
-        "New General tab with quick options, your stats and this list.",
-        "Profiles show your character in their gear. Drag to rotate, scroll to zoom.",
-        "New look: dark panels, bronze borders and gold headings.",
-    } },
-    { "0.3.0", {
-        "Tabs down the left side instead of buttons along the top.",
-        "Profiles tab with everyone's gear and average item level.",
-        "Click any player in a list to open their profile.",
-    } },
-}
-
 local function Tile(parent, x, y, w, labelText)
     local t = CreateFrame("Frame", nil, parent, QM.BACKDROP_TEMPLATE)
     QM:StyleCard(t, 0.9)
@@ -597,21 +568,52 @@ local function BuildGeneral(p)
     guild:SetScript("OnClick", function() QM:ShowShare("Tell my guild", QM.GUILD_TEXT, true) end)
     Tooltip(guild, "Tell my guild", "Que Me works best when your guildmates have it too. Shows a short message about Que Me to post in guild chat. Same as /qm guild.")
 
-    -- What's new
-    local wn = QM:Card(p, "What's new")
-    wn:SetPoint("TOPLEFT", 0, -264); wn:SetPoint("BOTTOMRIGHT", 0, 0)
-    local lines = {}
-    for _, v in ipairs(WHATS_NEW) do
-        lines[#lines + 1] = "|cffffd100v" .. v[1] .. "|r"
-        for _, t in ipairs(v[2]) do lines[#lines + 1] = "  |cffc8954a-|r " .. t end
-        lines[#lines + 1] = " "
+    -- Achievements
+    local ac = QM:Card(p, "Achievements")
+    ac:SetPoint("TOPLEFT", 0, -264); ac:SetPoint("BOTTOMRIGHT", 0, 0)
+    ui.gAchCount = Label(ac, "", "GameFontNormalSmall")
+    ui.gAchCount:SetPoint("TOPRIGHT", -12, -9)
+    ui.gAchCount:SetJustifyH("RIGHT")
+    local per = 11
+    local size, gap = 36, math.floor((CW - 24 - per * 36) / (per - 1))
+    ui.gAch = {}
+    for i, a in ipairs(QM.ACHIEVEMENTS) do
+        local b = CreateFrame("Frame", nil, ac, QM.BACKDROP_TEMPLATE)
+        b:SetSize(size, size)
+        b:SetPoint("TOPLEFT", 12 + ((i - 1) % per) * (size + gap), -30 - math.floor((i - 1) / per) * (size + 8))
+        QM:StyleCard(b, 1)
+        b.tex = b:CreateTexture(nil, "ARTWORK")
+        b.tex:SetPoint("TOPLEFT", 3, -3); b.tex:SetPoint("BOTTOMRIGHT", -3, 3)
+        b.tex:SetTexture("Interface\\Icons\\" .. a[4])
+        b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.a = a
+        b:EnableMouse(true)
+        b:SetScript("OnEnter", function(self)
+            local A = QM.AchievementData()
+            local when = A and A.unlocked[self.a[1]]
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(self.a[2], when and 1 or 0.6, when and 0.82 or 0.6, when and 0 or 0.6)
+            GameTooltip:AddLine(self.a[3], 1, 1, 1, true)
+            if when then
+                GameTooltip:AddLine("Unlocked " .. date("%b %d", when), 0.2, 1, 0.6)
+            else
+                local cur, goal = QM:AchievementProgress(self.a), self.a[6]
+                if goal > 1 then
+                    local fmt = goal >= 1000 and QM:Num(cur) .. " / " .. QM:Num(goal) or (cur .. " / " .. goal)
+                    GameTooltip:AddLine("Progress: " .. fmt, 0.8, 0.8, 0.8)
+                end
+            end
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ui.gAch[i] = b
     end
-    local txt = Label(wn, table.concat(lines, "\n"), "GameFontHighlightSmall")
-    txt:SetPoint("TOPLEFT", 12, -30)
-    txt:SetWidth(CW - 24)
-    txt:SetSpacing(3)
-    local more = Label(wn, "Full notes are on the addon's CurseForge page.", "GameFontDisableSmall")
-    more:SetPoint("BOTTOMLEFT", 12, 10)
+    ui.gBests = Label(ac, "", "GameFontHighlightSmall")
+    ui.gBests:SetPoint("BOTTOMLEFT", 12, 30)
+    ui.gBests:SetWidth(CW - 24)
+    ui.gStreak = Label(ac, "", "GameFontHighlightSmall")
+    ui.gStreak:SetPoint("BOTTOMLEFT", 12, 12)
+    ui.gStreak:SetWidth(CW - 24)
 end
 
 function QM:RefreshGeneral()
@@ -647,6 +649,24 @@ function QM:RefreshGeneral()
     lines[#lines + 1] = string.format("Verified matches this week: %d  ·  Resets in %s", self:VerifiedThisWeek(), self:Duration(ws + 7 * 86400 - self:Now()))
     lines[#lines + 1] = string.format("Queuers listed right now: %d  ·  Network: %s", self:CountListings(), self:NetworkStatus())
     ui.gStats:SetText(table.concat(lines, "\n"))
+
+    -- Achievements
+    local A = self.AchievementData()
+    local n = 0
+    for _, b in ipairs(ui.gAch) do
+        local got = A and A.unlocked[b.a[1]]
+        if got then n = n + 1 end
+        b.tex:SetDesaturated(not got)
+        b.tex:SetAlpha(got and 1 or 0.35)
+        if got and b.SetBackdropBorderColor then b:SetBackdropBorderColor(1, 0.82, 0, 1) else QM:StyleCard(b, 1) end
+    end
+    ui.gAchCount:SetText(n .. " / " .. #ui.gAch .. " unlocked")
+    if A then
+        ui.gBests:SetText(string.format("|cffffd100Best in one battleground:|r  %s damage  ·  %s healing  ·  %d killing blows  ·  %d honorable kills",
+            self:Num(A.best.dmg), self:Num(A.best.heal), A.best.kb or 0, A.best.hk or 0))
+        ui.gStreak:SetText(string.format("|cffffd100Win streak:|r  %d now  ·  best %d  ·  %d wins from %d battlegrounds",
+            A.streak, A.bestStreak, A.wins, A.games))
+    end
 end
 
 ------------------------------------------------------------------------
@@ -749,7 +769,7 @@ end
 
 -- Sidebar tabs: key, label, icon, one-line description shown above the panel.
 local TABS = {
-    { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and what's new." },
+    { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and achievements." },
     { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Sign up as Healer or DPS and ask a queuer for a spot." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's battleground stats from Que Me matches." },
