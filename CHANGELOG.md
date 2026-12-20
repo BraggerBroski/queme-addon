@@ -1,5 +1,46 @@
 # Que Me
 
+## v0.3.4
+### Fixed
+- **List in Group Finder** no longer asks you to paste: the game blocks pasting into the Group Finder description. It now shows a short line to type instead (like "Que Me queuer: AB, need 3, tip 5g"). The description is optional, and Que Me users see your listing either way.
+
+## v0.3.3
+### Fixed
+- Odd names (with spaces, like "Blamethe Pet-Broski") showing up as chat sign-ups on Be the Queuer. Que Me now only reads chat from real players, not pets, NPCs or community names.
+- Profiles of players who don't use Que Me no longer look broken: they say "Not using Que Me", show what the player posted, and point you to Inspect for their gear.
+- The version showed as "vv0.3.2-beta".
+- Names showed your own realm after them (like "-Broski"). Your realm is now left off; other realms still show.
+
+### Changed
+- **List in Group Finder** replaces Post to LFG on the Be the Queuer tab. Instead of posting in the LookingForGroup channel, it helps you list your group under Battlegrounds in the Group Finder: it writes the description (battlegrounds, level, group size, how many more you need, your tip and a line about Que Me), selected and ready to copy, with the steps to paste it. The button shows "Listed in Group Finder" once your listing is up.
+- The game only lets its own Group Finder window create listings and fill in their description, so Que Me can't list you on its own. Doing it any other way would break the Group Finder's List button.
+
+## v0.3.2
+### New
+- **Post to LFG** button on the Be the Queuer tab. While you're queuing, one click posts your group in the LookingForGroup channel: battlegrounds, level, group size, how many more you need and your tip, plus a line pointing people to the Que Me addon. Hover the button to see the exact message. It can be used once every 90 seconds so nobody gets reported for spam. The game only allows chat posts from a click, so it never posts on its own.
+- Other Que Me users see these posts as a queuer listing (from chat), the same as any other queue post.
+
+## v0.3.1
+New look, a General tab, and your character on profiles.
+
+### New
+- **General tab** (opens first): quick options (role, sign up, auto-accept, sound, minimap, hide profile), your week at a glance (games, win rate, item level, damage, healing, killing blows, leaderboard rank) and what's new.
+- **Character model on profiles**: the player is shown wearing their gear between the gear columns. Drag to rotate, scroll to zoom. Players close by are shown exactly as they look; others are drawn from the gear their Que Me shares.
+- **New look**: dark panels, bronze borders, gold headings and a gold title plate. Profile sections are now cards.
+
+## v0.3.0
+New look, and gear on profiles.
+
+### New
+- **Sidebar tabs**: the window is bigger and the buttons along the top are now tabs down the left side: Find a Queuer, Be the Queuer, Leaderboard, Profiles and Options. Tabs show what needs you (new requests, your group size, "Picked!"), and the bottom of the sidebar shows whether you're queuing or signed up. Click your name there to open your own profile.
+- **Profiles tab**: profiles open inside the main window instead of a separate one. Look anyone up by name, or press Me or Target.
+- **Gear on profiles**: see what other players are wearing, laid out like the character window, with item quality, item level on each slot and the average item level. Hover an item for its tooltip, shift-click to link it in chat, ctrl-click to try it on.
+- Que Me users share their gear with each other automatically (a few seconds after you change gear). Players without Que Me can be inspected when they're close by: target them or group with them and press Inspect.
+- Click any player in the Find, Queuer or Leaderboard lists to open their profile.
+
+### Changed
+- Hiding your profile also hides your gear.
+
 ## v0.2.0
 Leaderboard and player profiles.
 

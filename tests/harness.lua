@@ -35,6 +35,8 @@ local function newClient(name, realm, level, class)
   env.UnitFullName = function() return name, realm end
   env.UnitClass = function() return class, class end
   env.UnitLevel = function() return level end
+  env.UnitRace = function() return "Dwarf", "Dwarf", 3 end
+  env.UnitSex = function() return 2 end
   env.UnitFactionGroup = function() return "Alliance" end
   env.GetNormalizedRealmName = function() return realm end
   env.Ambiguate = function(n) return (n:gsub("%-.*$", "")) end
@@ -69,9 +71,10 @@ local function newClient(name, realm, level, class)
   env.C_PvP = { GetScoreInfo = function(i) return c.score and c.score[i] end }
   env.RequestBattlefieldScoreData = function() end
   env.GetBattlefieldStatus = function() return "none" end
+  env.GetInventoryItemLink = function(unit, slot) if unit == "player" and c.gear then return c.gear[slot] end end
   env.QueMeDB = nil
   local ns = {}
-  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Profile.lua" }) do
+  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Style.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Profile.lua", "Scanner.lua" }) do
     local chunk = assert(loadfile(ROOT .. "/" .. file))
     setfenv(chunk, env)
     chunk("QueMe", ns)

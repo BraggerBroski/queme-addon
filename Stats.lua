@@ -436,6 +436,7 @@ function QM:SetProfileHidden(hide)
     end
     self:SyncMyProfile()
     if self.BroadcastProfile then self:BroadcastProfile() end
+    if not hide and self.BroadcastGear then self:BroadcastGear() end
     self:Changed()
 end
 

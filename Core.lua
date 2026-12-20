@@ -10,7 +10,7 @@ do
     local getMeta = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
     local v = getMeta and getMeta(ADDON, "Version")
     if not v or v == "" or v:find("project%-version") then v = "dev build" end
-    QM.version = v
+    QM.version = (v:gsub("^v", ""))   -- release tags already start with "v"
 end
 QM.PREFIX = "QueMe"
 QM.CHANNEL = "QueMeNet"
@@ -82,10 +82,17 @@ function QM:FullName(name)
     return name
 end
 
+local function normRealm(r) return (r or ""):gsub("[%s%-']", ""):lower() end
+
+-- Name for display: drop the realm when it's my own realm.
 function QM:Short(name)
     if not name then return "?" end
+    local base, realm = name:match("^([^%-]+)%-(.+)$")
+    if not base then return name end
+    local _, myRealm = self:PlayerName()
+    if normRealm(realm) == normRealm(myRealm) then return base end
     if Ambiguate then return Ambiguate(name, "none") end
-    return (name:gsub("%-.*$", ""))
+    return name
 end
 
 function QM:IsMe(name)
@@ -282,6 +289,7 @@ function events:ADDON_LOADED(name)
     end
     if QM.InitStats then QM:InitStats() end
     if QM.InitSync then QM:InitSync() end
+    if QM.InitGear then QM:InitGear() end
     if QM.InitComm then QM:InitComm() end
     if QM.InitProfileUI then QM:InitProfileUI() end
     if QM.InitScanner then QM:InitScanner() end
@@ -393,6 +401,41 @@ SlashCmdList.QUEME = function(msg)
     else
         QM:ToggleUI()
     end
+end
+
+------------------------------------------------------------------------
+-- Listing my queue group in the Group Finder.
+-- The game only lets its own Group Finder window create listings (an addon calling
+-- C_LFGList.CreateListing, or typing into its description box, is blocked), so
+-- Que Me writes the description for you to paste and shows when you're listed.
+------------------------------------------------------------------------
+function QM:GroupFinderText()
+    local db = self.db
+    local cur, max = self:GroupSize(), db.hostMax or 5
+    local need = math.max(0, max - cur)
+    local bgs = self:BGText(db.hostBGs, true)
+    if bgs == "All" or bgs == "Any" then bgs = "any BG" end
+    local text = string.format("Queuing %s (lvl %s) at the battlemaster, %d/%d, need %d more",
+        bgs, self:BracketText(self:Bracket()), cur, max, need)
+    if (db.hostTip or 0) > 0 then text = text .. " (tip " .. db.hostTip .. "g)" end
+    return text .. ". Whisper me, or sign up with the Que Me addon!"
+end
+
+-- A short line to type into the Group Finder description (the game blocks pasting there).
+function QM:GroupFinderShortText()
+    local db = self.db
+    local need = math.max(0, (db.hostMax or 5) - self:GroupSize())
+    local bgs = self:BGText(db.hostBGs, true)
+    if bgs == "All" or bgs == "Any" then bgs = "any BG" end
+    local text = "Que Me queuer: " .. bgs .. ", need " .. need
+    if (db.hostTip or 0) > 0 then text = text .. ", tip " .. db.hostTip .. "g" end
+    return text
+end
+
+function QM:IsListedInGroupFinder()
+    if not (C_LFGList and C_LFGList.HasActiveEntryInfo) then return false end
+    local ok, listed = pcall(C_LFGList.HasActiveEntryInfo)
+    return ok and listed and true or false
 end
 
 function QM:CountListings()

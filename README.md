@@ -4,7 +4,7 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 
 ## Install
 1. Unzip the test zip (for example `QueMe-v0.1.0-test.zip`) into `World of Warcraft\_forever_\Interface\AddOns\`, so you end up with `AddOns\QueMe\QueMe.toc`.
-2. Restart the game or `/reload`. Open with `/qm` or the minimap banner button.
+2. Restart the game or `/reload`. Open with `/qm` or the minimap banner button. The tabs are down the left side of the window.
 
 ## Two ways to use it
 **Be the Queuer** (you're at a battlemaster or a world queue point)
@@ -25,7 +25,8 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 ## Leaderboard and profiles
 - After each battleground, every Que Me player in it records the final scoreboard. One of them shares it on the hidden channel; the others send a short "I saw this too". A match counts once 2 or more Que Me players report the same scoreboard (Options: 2 to 5).
 - The **Leaderboard** tab ranks this week's verified matches by damage, healing, killing blows, wins or win ratio, filtered by role, class, battleground and bracket. Weeks follow the game's weekly reset (Tuesday on US realms).
-- Profiles (Profile button, tooltip line, right-click menu, `/qm profile`) show per-battleground stats, queuer reputation and weekly awards.
+- The **Profiles** tab (click any player in a list, the tooltip line's right-click menu entry, or `/qm profile`) shows per-battleground stats, queuer reputation, weekly awards and **gear**.
+- Gear: Que Me users share what they're wearing automatically. Players without the addon can be inspected when they're close by (target or group with them, then Inspect). Hiding your profile hides your gear too.
 - **Hide my profile** takes you off the board; unhiding starts your board stats from zero.
 - Leaderboard data needs addon messages in the hidden channel; in "text mode" it falls back to guild only.
 
@@ -33,7 +34,7 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 `/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm minimap`
 
 ## Tests
-`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings and awards. It stubs the game API, so it is not a substitute for testing in game.
+`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. It stubs the game API, so it is not a substitute for testing in game.
 
 ## Known limits
 - Forever's patch notes say addon messages in custom channels were being re-enabled in Update 1. If your server still blocks them, `/qm status` shows "text mode": button presses then send hidden tagged text instead, and whispers still carry requests and picks.

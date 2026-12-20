@@ -1,8 +1,7 @@
--- Que Me: profile window, tooltip line and right-click menu entry.
+-- Que Me: Profile tab (record, reputation and gear), tooltip line and right-click menu entry.
 local _, ns = ...
 local QM = ns.QM
 
-local W, H = 460, 470
 local pf = {}
 
 function QM:Num(n)
@@ -29,7 +28,7 @@ local function weekText(ws)
 end
 
 ------------------------------------------------------------------------
--- Window
+-- Profile tab
 ------------------------------------------------------------------------
 local function label(parent, font, x, y, w)
     local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
@@ -39,120 +38,425 @@ local function label(parent, font, x, y, w)
     return fs
 end
 
-local BG_COLS = { { "Battleground", 0 }, { "Games", 140 }, { "Win %", 190 }, { "Avg dmg", 240 }, { "Avg heal", 305 }, { "Avg KB", 370 } }
+local function button(parent, text, w)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(w, 22); b:SetText(text)
+    return b
+end
 
-local function build()
-    local f = CreateFrame("Frame", "QueMeProfileFrame", UIParent, "BasicFrameTemplateWithInset")
-    f:SetSize(W, H)
-    f:SetPoint("CENTER", 260, 0)
-    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
-    f:SetScript("OnDragStart", f.StartMoving)
-    f:SetScript("OnDragStop", f.StopMovingOrSizing)
-    f:SetClampedToScreen(true)
-    f:SetFrameStrata("DIALOG")
-    f:Hide()
-    tinsert(UISpecialFrames, "QueMeProfileFrame")
-    local title = f.TitleText or f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetText("Que Me profile")
-    if not f.TitleText then title:SetPoint("TOP", 0, -5) end
+local RX = 282          -- left edge of the stats column
+local RW = 356          -- its width
+local BG_COLS = { { "Battleground", 0 }, { "Games", 112 }, { "Win %", 156 }, { "Avg dmg", 200 }, { "Avg heal", 252 }, { "Avg KB", 304 } }
 
-    pf.name = label(f, "GameFontNormalLarge", 16, -32, W - 32)
-    pf.sub = label(f, "GameFontHighlightSmall", 16, -54, W - 32)
-    pf.hidden = label(f, "GameFontDisable", 16, -90, W - 32)
+-- Gear layout, like the character window: two columns and a weapon row.
+local GEAR_Y = -100
+local SLOT = 34
+local PITCH = 39
+local GEAR_W = 272
+local LEFT_SLOTS = { 1, 2, 3, 15, 5, 4, 19, 9 }
+local RIGHT_SLOTS = { 10, 6, 7, 8, 11, 12, 13, 14 }
+local WEAPON_SLOTS = { 16, 17, 18 }
 
-    pf.weekHead = label(f, "GameFontNormal", 16, -84)
-    pf.week = label(f, "GameFontHighlightSmall", 16, -102, W - 32)
+local function slotLabel(slot)
+    local key = QM.GEAR_SLOT_NAMES[slot]
+    local g = key and _G[key:upper()]
+    if type(g) == "string" then return g end
+    local text = (key or ""):gsub("Slot$", ""):gsub("(%d)", ""):gsub("SecondaryHand", "Off Hand"):gsub("MainHand", "Main Hand")
+    return text
+end
 
-    pf.bgHead = label(f, "GameFontNormal", 16, -132)
-    pf.bgHead:SetText("Battlegrounds (all verified matches)")
+local function emptyTexture(slot)
+    if GetInventorySlotInfo then
+        local ok, _, tex = pcall(GetInventorySlotInfo, QM.GEAR_SLOT_NAMES[slot])
+        if ok and tex then return tex end
+    end
+    return "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
+end
+
+local function qualityColor(q)
+    if not q then return nil end
+    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+    if c then return c.r, c.g, c.b end
+    if GetItemQualityColor then return GetItemQualityColor(q) end
+end
+
+local function GearSlot(parent, slot, x, y)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(SLOT, SLOT)
+    b:SetPoint("TOPLEFT", x, y)
+    b:RegisterForClicks("LeftButtonUp")
+    b.slot = slot
+    local bg = b:CreateTexture(nil, "BACKGROUND")
+    bg:SetPoint("TOPLEFT", -1, 1); bg:SetPoint("BOTTOMRIGHT", 1, -1)
+    bg:SetColorTexture(0, 0, 0, 0.6)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.border = b:CreateTexture(nil, "OVERLAY")
+    b.border:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    b.border:SetBlendMode("ADD")
+    b.border:SetSize(SLOT * 1.85, SLOT * 1.85)
+    b.border:SetPoint("CENTER")
+    b.ilvl = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    b.ilvl:SetPoint("BOTTOMRIGHT", -1, 2)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    hl:SetBlendMode("ADD")
+
+    b:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if self.key then
+            GameTooltip:SetHyperlink(QM:ItemStringFromKey(self.key))
+        else
+            GameTooltip:SetText(slotLabel(self.slot))
+            GameTooltip:AddLine(self.unknown and "Unknown" or "Empty", 0.6, 0.6, 0.6)
+        end
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    b:SetScript("OnClick", function(self)
+        if not self.key then return end
+        local _, _, _, _, link = QM:GearItemInfo(self.key)
+        if IsModifiedClick and IsModifiedClick("CHATLINK") and ChatEdit_InsertLink then
+            ChatEdit_InsertLink(link)
+        elseif IsModifiedClick and IsModifiedClick("DRESSUP") and DressUpItemLink then
+            DressUpItemLink(link)
+        end
+    end)
+
+    function b:SetItem(key, known)
+        self.key, self.unknown = key, not known
+        if not key then
+            self.icon:SetTexture(emptyTexture(self.slot))
+            self.icon:SetDesaturated(true)
+            self.icon:SetAlpha(known and 0.6 or 0.3)
+            self.border:Hide()
+            self.ilvl:SetText("")
+            return
+        end
+        local _, quality, ilvl, icon = QM:GearItemInfo(key)
+        self.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
+        self.icon:SetDesaturated(false)
+        self.icon:SetAlpha(1)
+        local r, g, bl = qualityColor(quality)
+        if r and quality and quality >= 2 then
+            self.border:SetVertexColor(r, g, bl); self.border:Show()
+        else
+            self.border:Hide()
+        end
+        self.ilvl:SetText(ilvl and ilvl > 1 and ilvl or "")
+    end
+    return b
+end
+
+-- Model of the character in their gear, between the two gear columns.
+local RACE_FILES = { [1] = "Human", [2] = "Orc", [3] = "Dwarf", [4] = "NightElf", [5] = "Scourge", [6] = "Tauren", [7] = "Gnome", [8] = "Troll" }
+
+local function BuildModel(parent, w, h)
+    local box = CreateFrame("Frame", nil, parent, QM.BACKDROP_TEMPLATE)
+    box:SetSize(w, h)
+    QM:StyleCard(box, 1)
+    box.bg = box:CreateTexture(nil, "BACKGROUND", nil, 1)
+    box.bg:SetPoint("TOPLEFT", 4, -4); box.bg:SetPoint("BOTTOMRIGHT", -4, 4)
+    box.shade = box:CreateTexture(nil, "BACKGROUND", nil, 2)
+    box.shade:SetPoint("TOPLEFT", 4, -4); box.shade:SetPoint("BOTTOMRIGHT", -4, 4)
+    box.shade:SetColorTexture(0, 0, 0, 0.25)
+
+    local m = CreateFrame("DressUpModel", nil, box)
+    m:SetPoint("TOPLEFT", 4, -4); m:SetPoint("BOTTOMRIGHT", -4, 4)
+    m:EnableMouse(true)
+    m:EnableMouseWheel(true)
+    m.facing = 0
+    m.zoom = 0
+    m:SetScript("OnMouseDown", function(self, button)
+        if button == "LeftButton" then self.dragX = GetCursorPosition() end
+    end)
+    m:SetScript("OnMouseUp", function(self) self.dragX = nil end)
+    m:SetScript("OnHide", function(self) self.dragX = nil end)
+    m:SetScript("OnUpdate", function(self)
+        if not self.dragX then return end
+        local x = GetCursorPosition()
+        self.facing = (self.facing + (x - self.dragX) * 0.015) % (2 * math.pi)
+        self.dragX = x
+        pcall(self.SetFacing, self, self.facing)
+    end)
+    m:SetScript("OnMouseWheel", function(self, delta)
+        self.zoom = math.max(0, math.min(0.7, self.zoom + delta * 0.1))
+        if self.SetPortraitZoom then pcall(self.SetPortraitZoom, self, self.zoom) end
+    end)
+    box.model = m
+
+    box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    box.hint:SetPoint("BOTTOM", 0, 10)
+    box.hint:SetText("Drag to rotate")
+    box.note = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    box.note:SetPoint("TOP", 0, -10)
+    box.note:SetWidth(w - 16)
+    return box
+end
+
+local function setBackground(box, raceId)
+    local race = RACE_FILES[raceId or 0]
+    if race then
+        box.bg:SetTexture("Interface\\DressUpFrame\\DressUpBackground-" .. race .. "1")
+        -- The art is wider than this box: show the middle of it.
+        box.bg:SetTexCoord(0.18, 0.82, 0, 1)
+        box.bg:SetVertexColor(0.75, 0.75, 0.75)
+    else
+        box.bg:SetColorTexture(0.12, 0.1, 0.08, 1)
+        box.bg:SetTexCoord(0, 1, 0, 1)
+    end
+end
+
+-- Draw the player: the real unit when they're nearby, otherwise their race
+-- dressed in their shared gear.
+function QM:UpdateProfileModel(name, gear, isMe)
+    local box = pf.modelBox
+    if not box then return end
+    local m = box.model
+    local unit = isMe and "player" or self:UnitForName(name)
+    local sig = name .. "|" .. tostring(unit) .. "|" .. tostring(gear and gear.t)
+    if pf.modelSig == sig then return end
+    pf.modelSig = sig
+    m.facing, m.zoom = 0, 0
+    box.note:SetText("")
+    if unit then
+        local race = self:UnitLook(unit)
+        setBackground(box, race)
+        pcall(m.SetUnit, m, unit)
+    else
+        setBackground(box, gear and gear.race)
+        if not gear or not next(gear.items or {}) then
+            pcall(m.ClearModel, m)
+            box.note:SetText("No gear known yet")
+            return
+        end
+        pcall(m.SetUnit, m, "player")
+        local customOk = false
+        if gear.race and m.SetCustomRace then
+            customOk = pcall(m.SetCustomRace, m, gear.race, (gear.sex == 3) and 1 or 0)
+        end
+        if not customOk then box.note:SetText("Their gear, shown on your character") end
+        local function dress()
+            pcall(m.Undress, m)
+            for _, slot in ipairs(self.GEAR_SLOTS) do
+                local key = gear.items[slot]
+                if key then pcall(m.TryOn, m, self:ItemStringFromKey(key)) end
+            end
+        end
+        dress()
+        C_Timer.After(0.3, dress)   -- the model may still be loading the first time
+    end
+    pcall(m.SetFacing, m, 0)
+    if m.SetPortraitZoom then pcall(m.SetPortraitZoom, m, 0) end
+end
+
+function QM:BuildProfilePanel(p)
+    pf.frame = p
+
+    -- Look up a player
+    local fl = label(p, "GameFontNormalSmall", 8, -10)
+    fl:SetText("Player:")
+    pf.search = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
+    pf.search:SetSize(130, 20)
+    pf.search:SetPoint("LEFT", fl, "RIGHT", 10, 0)
+    pf.search:SetAutoFocus(false)
+    pf.search:SetMaxLetters(48)
+    pf.search:SetScript("OnEnterPressed", function(self)
+        local n = (self:GetText() or ""):match("^%s*(.-)%s*$")
+        self:ClearFocus()
+        if n ~= "" then QM:ShowProfile(n:sub(1, 1):upper() .. n:sub(2)) end
+    end)
+    pf.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    local go = button(p, "Show", 56); go:SetPoint("LEFT", pf.search, "RIGHT", 6, 0)
+    go:SetScript("OnClick", function() pf.search:GetScript("OnEnterPressed")(pf.search) end)
+    local me = button(p, "Me", 44); me:SetPoint("LEFT", go, "RIGHT", 4, 0)
+    me:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+    local tg = button(p, "Target", 64); tg:SetPoint("LEFT", me, "RIGHT", 4, 0)
+    tg:SetScript("OnClick", function()
+        if not UnitIsPlayer("target") then QM:Print("Target a player first."); return end
+        local n, r = UnitName("target")
+        QM:ShowProfile(r and r ~= "" and (n .. "-" .. r) or n)
+    end)
+    pf.refresh = button(p, "Refresh", 76); pf.refresh:SetPoint("TOPRIGHT", -6, -6)
+    pf.refresh:SetScript("OnClick", function()
+        QM:RequestProfile(pf.current)
+        if not QM:IsMe(pf.current) then QM:InspectGear(pf.current) end
+        pf.modelSig = nil
+        C_Timer.After(2, function() QM:RefreshProfile() end)
+    end)
+    pf.inspect = button(p, "Inspect", 76); pf.inspect:SetPoint("RIGHT", pf.refresh, "LEFT", -4, 0)
+    pf.inspect:SetScript("OnClick", function()
+        pf.modelSig = nil
+        QM:ShowProfileStatus(QM:InspectGear(pf.current))
+        C_Timer.After(1.5, function() QM:RefreshProfile() end)
+    end)
+    pf.status = label(p, "GameFontDisableSmall", 0, 0, 220)
+    pf.status:ClearAllPoints()
+    pf.status:SetPoint("TOPRIGHT", pf.refresh, "BOTTOMRIGHT", 0, -4)
+    pf.status:SetJustifyH("RIGHT")
+
+    -- Header
+    pf.name = label(p, "GameFontNormalHuge", 8, -38, 420)
+    pf.sub = label(p, "GameFontHighlightSmall", 8, -64, 440)
+    pf.sub:SetSpacing(2)
+    pf.ilvlHead = label(p, "GameFontNormalSmall", 0, 0, 150)
+    pf.ilvlHead:ClearAllPoints()
+    pf.ilvlHead:SetPoint("TOPRIGHT", p, "TOPRIGHT", -10, -48)
+    pf.ilvlHead:SetJustifyH("RIGHT")
+    pf.ilvl = label(p, "GameFontNormalHuge", 0, 0, 150)
+    pf.ilvl:ClearAllPoints()
+    pf.ilvl:SetPoint("TOPRIGHT", pf.ilvlHead, "BOTTOMRIGHT", 0, -2)
+    pf.ilvl:SetJustifyH("RIGHT")
+
+    -- Gear and model card
+    local gearBox = QM:Card(p)
+    gearBox:SetPoint("TOPLEFT", 2, GEAR_Y)
+    gearBox:SetSize(GEAR_W, 8 * PITCH + 64)
+    pf.gearBox = gearBox
+    pf.slots = {}
+    for i, slot in ipairs(LEFT_SLOTS) do pf.slots[slot] = GearSlot(gearBox, slot, 8, -8 - (i - 1) * PITCH) end
+    for i, slot in ipairs(RIGHT_SLOTS) do pf.slots[slot] = GearSlot(gearBox, slot, GEAR_W - SLOT - 8, -8 - (i - 1) * PITCH) end
+    local wx = (GEAR_W - (3 * SLOT + 2 * 8)) / 2
+    for i, slot in ipairs(WEAPON_SLOTS) do pf.slots[slot] = GearSlot(gearBox, slot, wx + (i - 1) * (SLOT + 8), -8 - 8 * PITCH - 2) end
+    pf.modelBox = BuildModel(gearBox, GEAR_W - 2 * SLOT - 32, 8 * PITCH - 4)
+    pf.modelBox:SetPoint("TOP", gearBox, "TOP", 0, -8)
+    pf.gearSrc = gearBox:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    pf.gearSrc:SetPoint("BOTTOM", 0, 8)
+    pf.gearSrc:SetWidth(GEAR_W - 16)
+
+    pf.hidden = label(p, "GameFontDisable", RX + 10, GEAR_Y - 10, RW - 20)
+
+    -- Stats cards
+    local week = QM:Card(p, "This week")
+    week:SetPoint("TOPLEFT", RX, GEAR_Y); week:SetSize(RW, 62)
+    pf.weekHead = week.title
+    pf.week = label(week, "GameFontHighlightSmall", 10, -26, RW - 20)
+
+    local bgs = QM:Card(p, "Battlegrounds")
+    bgs:SetPoint("TOPLEFT", week, "BOTTOMLEFT", 0, -6); bgs:SetSize(RW, 124)
     pf.bgCols = {}
     for c, col in ipairs(BG_COLS) do
-        local fs = label(f, "GameFontNormalSmall", 20 + col[2], -150)
+        local fs = label(bgs, "GameFontNormalSmall", 10 + col[2], -26)
         fs:SetText(col[1])
+        pf.bgCols[c] = fs
     end
     pf.bgRows = {}
     for i = 1, #ns.BGS + 1 do
         local row = {}
         for c, col in ipairs(BG_COLS) do
-            row[c] = label(f, "GameFontHighlightSmall", 20 + col[2], -150 - i * 16)
+            row[c] = label(bgs, "GameFontHighlightSmall", 10 + col[2], -28 - i * 15)
         end
         pf.bgRows[i] = row
     end
 
-    pf.repHead = label(f, "GameFontNormal", 16, -258)
-    pf.repHead:SetText("Queuer reputation")
-    pf.rep = label(f, "GameFontHighlightSmall", 16, -276, W - 32)
+    local rep = QM:Card(p, "Queuer reputation")
+    rep:SetPoint("TOPLEFT", bgs, "BOTTOMLEFT", 0, -6); rep:SetSize(RW, 76)
+    pf.rep = label(rep, "GameFontHighlightSmall", 10, -26, RW - 20)
+    pf.rep:SetSpacing(2)
 
-    pf.awardHead = label(f, "GameFontNormal", 16, -336)
-    pf.awardHead:SetText("Weekly awards")
-    pf.awards = label(f, "GameFontHighlightSmall", 16, -354, W - 32)
+    local aw = QM:Card(p, "Weekly awards")
+    aw:SetPoint("TOPLEFT", rep, "BOTTOMLEFT", 0, -6); aw:SetSize(RW, 82)
+    pf.awards = label(aw, "GameFontHighlightSmall", 10, -26, RW - 20)
+    pf.awards:SetSpacing(2)
+    pf.cards = { week, bgs, rep, aw }
 
-    local function btn(text, w)
-        local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-        b:SetSize(w, 22); b:SetText(text)
-        return b
-    end
-    pf.up = btn("Thumbs up", 100); pf.up:SetPoint("BOTTOMLEFT", 14, 12)
-    pf.down = btn("Thumbs down", 100); pf.down:SetPoint("LEFT", pf.up, "RIGHT", 6, 0)
+    pf.up = button(p, "Thumbs up", 100); pf.up:SetPoint("BOTTOMLEFT", RX, 4)
+    pf.down = button(p, "Thumbs down", 100); pf.down:SetPoint("LEFT", pf.up, "RIGHT", 6, 0)
     pf.up:SetScript("OnClick", function() QM:Rate(pf.current, 1); QM:RefreshProfile() end)
     pf.down:SetScript("OnClick", function() QM:Rate(pf.current, -1); QM:RefreshProfile() end)
-    pf.refresh = btn("Refresh", 80); pf.refresh:SetPoint("BOTTOMRIGHT", -14, 12)
-    pf.refresh:SetScript("OnClick", function() QM:RequestProfile(pf.current); C_Timer.After(2, function() QM:RefreshProfile() end) end)
-    pf.note = label(f, "GameFontDisableSmall", 16, -440, W - 32)
-    pf.note:ClearAllPoints(); pf.note:SetPoint("BOTTOMLEFT", 16, 40); pf.note:SetWidth(W - 32)
-    pf.frame = f
+end
+
+function QM:ShowProfileStatus(reason)
+    if not pf.status then return end
+    pf.status:SetText(reason or "Inspecting...")
+    C_Timer.After(6, function() if pf.status then pf.status:SetText("") end end)
 end
 
 function QM:ShowProfile(name)
     if not name or name == "" then return end
-    if not pf.frame then build() end
+    if not pf.frame then return end
     pf.current = self:FullName(name)
     self:RequestProfile(pf.current)
-    pf.frame:Show()
-    self:RefreshProfile()
+    pf.search:SetText(self:Short(pf.current))
+    pf.status:SetText("")
+    -- No fresh gear? Inspect them if they're close enough (silently).
+    local g = self:GetGear(pf.current)
+    if not self:IsMe(pf.current) and (not g or self:Now() - (g.t or 0) > 3600) then self:InspectGear(pf.current) end
+    self:ShowUI("profile")
     C_Timer.After(2, function() QM:RefreshProfile() end)
 end
 
+local function gearSourceText(g, isMe)
+    if isMe then return "Your gear, shared with Que Me users" end
+    if not g then return nil end
+    local ago = QM:Duration(QM:Now() - (g.t or 0)) .. " ago"
+    if g.src == "inspect" then return "Inspected " .. ago end
+    return "Shared by their Que Me " .. ago
+end
+
 function QM:RefreshProfile()
-    if not pf.frame or not pf.frame:IsShown() or not pf.current then return end
+    if not pf.frame or not pf.frame:IsVisible() then return end
+    if not pf.current then pf.current = self:FullName(UnitName("player")) end
     local P = self:GetProfile(pf.current)
     local card = P.card
     pf.name:SetText(self:ClassColor(P.class, self:Short(P.name)))
 
     local isMe = self:IsMe(P.name)
-    local showAll = not P.hidden or isMe
-    local function setShown(shown)
-        for _, w in ipairs({ pf.weekHead, pf.week, pf.bgHead, pf.repHead, pf.rep, pf.awardHead, pf.awards }) do w:SetShown(shown) end
-        for _, row in ipairs(pf.bgRows) do for _, fs in ipairs(row) do fs:SetShown(shown) end end
-    end
+    local hiddenFromMe = P.hidden and not isMe
 
     local bits = {}
     if card.level and card.level > 0 then bits[#bits + 1] = "Level " .. card.level end
     if P.class then bits[#bits + 1] = className(P.class) end
-    bits[#bits + 1] = card.addon and "|cff33ff99Que Me user|r" or "|cffaaaaaaSeen in matches|r"
+    bits[#bits + 1] = card.addon and "|cff33ff99Que Me user|r"
+        or (P.life and "|cffaaaaaaSeen in matches|r" or "|cffaaaaaaNot using Que Me|r")
     local line2 = {}
     if P.role then line2[#line2 + 1] = "Usual role: " .. (P.role == "HEAL" and "|cff33ff99Healer|r" or "|cffff6060DPS|r") end
     if P.fav then line2[#line2 + 1] = "Favourite: " .. self:BGName(P.fav) end
     if P.life and P.life.streak then line2[#line2 + 1] = "Win streak: " .. P.life.streak .. " (best " .. (P.life.best or 0) .. ")" end
-    pf.sub:SetText(table.concat(bits, "  ·  ") .. "\n" .. table.concat(line2, "  ·  "))
+    local gear = self:GetGear(P.name)
+    if not P.known and not gear then
+        line2[#line2 + 1] = "|cffaaaaaaNo stats yet. Target them and press Inspect to see their gear.|r"
+    end
+    -- Players found through chat or the Group Finder: show what they posted.
+    local post
+    local pl = self.players[P.name]
+    if pl and pl.note and pl.note ~= "" then post = pl.note end
+    for _, e in pairs(self.listings) do
+        if not post and e.name == P.name and e.note and e.note ~= "" then post = e.note end
+    end
+    local text = table.concat(bits, "  ·  ") .. "\n" .. table.concat(line2, "  ·  ")
+    if post then text = text .. "\n|cffaaaaaaTheir post:|r " .. post:sub(1, 80) end
+    pf.sub:SetText(text)
 
-    if P.hidden and not isMe then
-        setShown(false)
+    for _, c in ipairs(pf.cards) do c:SetShown(not hiddenFromMe) end
+    pf.gearBox:SetShown(not hiddenFromMe)
+    pf.ilvl:SetShown(not hiddenFromMe); pf.ilvlHead:SetShown(not hiddenFromMe)
+
+    if hiddenFromMe then
         pf.hidden:Show()
-        pf.hidden:SetText("This player has hidden their Que Me profile, so they're not on the leaderboard.")
+        pf.hidden:SetText("This player has hidden their Que Me profile, so their stats and gear aren't shown and they're not on the leaderboard.")
         pf.up:Hide(); pf.down:Hide()
-        pf.note:SetText("")
         return
     end
-    pf.hidden:SetShown(isMe and P.hidden)
-    pf.hidden:SetText(isMe and P.hidden and "|cffff6060Your profile is hidden.|r Others can't see this and you're off the leaderboard." or "")
-    setShown(true)
+    pf.hidden:SetShown(isMe and P.hidden and true or false)
     if isMe and P.hidden then
-        pf.weekHead:Hide(); pf.week:Hide()
+        pf.hidden:SetText("|cffff6060Your profile is hidden.|r Others can't see your stats or gear, and you're off the leaderboard.")
+        pf.cards[1]:Hide()
     end
 
+    -- Gear
+    local items = gear and gear.items or {}
+    for slot, b in pairs(pf.slots) do b:SetItem(items[slot], gear ~= nil) end
+    local avg, n = self:GearAverage(gear)
+    pf.ilvl:SetText(avg and string.format("%.1f", avg) or "|cff888888-|r")
+    pf.ilvlHead:SetText("AVG ITEM LEVEL")
+    pf.gearSrc:SetText(gearSourceText(gear, isMe) or "No gear yet. Inspect them when they're close by.")
+    pf.inspect:SetShown(not isMe)
+    self:UpdateProfileModel(P.name, gear, isMe)
+
     local ws = self:WeekStart()
-    pf.weekHead:SetText("This week (since " .. weekText(ws) .. ")")
+    pf.weekHead:SetText(("This week (since " .. weekText(ws) .. ")"):upper())
     local wk = P.week
     if wk then
         pf.week:SetText(string.format("%d games  ·  %d-%d (%s)  ·  Damage %s  ·  Healing %s  ·  Killing blows %d",
@@ -162,7 +466,6 @@ function QM:RefreshProfile()
     end
 
     local i = 1
-    local totals = { g = 0, w = 0, dmg = 0, heal = 0, kb = 0 }
     local keys = {}
     for _, bg in ipairs(ns.BGS) do keys[#keys + 1] = bg.key end
     keys[#keys + 1] = "BG"
@@ -192,7 +495,7 @@ function QM:RefreshProfile()
     pf.rep:SetText(table.concat(rep, "\n"))
 
     local aw = {}
-    for j = #P.awards, math.max(1, #P.awards - 5), -1 do
+    for j = #P.awards, math.max(1, #P.awards - 4), -1 do
         local a = P.awards[j]
         aw[#aw + 1] = string.format("|cffffd100%s|r  ·  week of %s  ·  bracket %s", self.AWARD_TEXT[a.a] or a.a, weekText(a.wk), self:BracketText(a.br))
     end
@@ -205,7 +508,6 @@ function QM:RefreshProfile()
         if mine and mine.v > 0 then pf.up:LockHighlight() else pf.up:UnlockHighlight() end
         if mine and mine.v < 0 then pf.down:LockHighlight() else pf.down:UnlockHighlight() end
     end
-    pf.note:SetText(P.known and "" or "Nothing known about this player yet. Stats appear after a verified match they played in.")
 end
 
 ------------------------------------------------------------------------

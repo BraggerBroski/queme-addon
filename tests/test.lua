@@ -94,6 +94,67 @@ local aw = A.QM.S.awards
 local n = 0; for name, l in pairs(aw) do n = n + #l; print("award", name, l[1].a) end
 assert(n > 0, "no awards")
 assert(not A.QM.S.awards["Alice-Realm"], "hidden/reset player should not get awards from before reset")
+-- Gear: item keys, encoding, sharing on request and in several parts.
+local QMa = A.QM
+assert(QMa:ItemKeyFromLink("|cff1eff00|Hitem:15210:0:0:0:0:0:1024:0:60:0:0:0:0|h[Raider's Shortsword of the Tiger]|h|r") == "15210:0:1024")
+assert(QMa:ItemKeyFromLink("|cffa335ee|Hitem:19019:1900:::::-12:0:60|h[Thunderfury]|h|r") == "19019:1900:-12")
+assert(QMa:ItemKeyFromLink(nil) == nil)
+for _, key in ipairs({ "19019:1900:-12", "16922:0:0", "15210:0:1024", "1:5:0" }) do
+  local slot, back = QMa:DecodeGearItem(QMa:EncodeGearItem(16, key))
+  assert(slot == 16 and back == key, "round trip " .. key .. " -> " .. tostring(back))
+end
+local big = {}
+for _, slot in ipairs(QMa.GEAR_SLOTS) do big[slot] = (900000 + slot) .. ":" .. (3000 + slot) .. ":-" .. (2000 + slot) end
+local chunks = QMa:GearChunks(big, 60)
+assert(#chunks > 1, "expected several parts")
+for _, ch in ipairs(chunks) do assert(#ch <= 60, "chunk too long") end
+
+A.gear = { [1] = "|Hitem:16921:0:0:0:0:0:0:0|h", [5] = "|Hitem:16923:1891:0:0:0:0:0:0|h", [16] = "|Hitem:18608:0:0:0:0:0:0:0|h",
+  [11] = "|Hitem:15210:0:0:0:0:0:1024:0|h" }
+assert(A.QM:CaptureMyGear(), "capture should report a change")
+assert(not A.QM:CaptureMyGear(), "same gear should not report a change")
+B.QM:RequestProfile("Alice-Realm")
+H.advance(20)
+local bg = B.QM:GetGear("Alice-Realm")
+assert(bg and bg.src == "addon", "B did not get Alice's gear")
+assert(bg.items[5] == "16923:1891:0" and bg.items[16] == "18608:0:0" and bg.items[11] == "15210:0:1024" and bg.items[1] == "16921:0:0")
+assert(not bg.parts, "gear set should be complete")
+assert(bg.race == 3 and bg.sex == 2, "race and sex should travel with gear")
+-- A full set goes out in more than one message and still arrives whole.
+A.gear = {}
+for _, slot in ipairs(A.QM.GEAR_SLOTS) do A.gear[slot] = "|Hitem:" .. (990000 + slot) .. ":" .. (2500 + slot) .. ":0:0:0:0:-" .. (1900 + slot) .. ":0|h" end
+H.setClock(H.now() + 5)
+A.QM:CaptureMyGear()
+A.QM:BroadcastGear()
+H.advance(20)
+bg = C.QM:GetGear("Alice-Realm")
+local cnt = 0; for _ in pairs(bg.items) do cnt = cnt + 1 end
+assert(cnt == #A.QM.GEAR_SLOTS, "C got " .. cnt .. " items")
+assert(bg.items[18] == (990018) .. ":2518:-1918")
+-- Hiding the profile hides the gear too.
+A.QM:SetProfileHidden(true)
+H.advance(30)
+assert(not B.QM:GetGear("Alice-Realm"), "hidden profile should drop gear")
+B.QM:RequestProfile("Alice-Realm")
+H.advance(20)
+assert(not B.QM:GetGear("Alice-Realm"), "hidden profile should not send gear")
+A.QM:SetProfileHidden(false)
+H.advance(30)
+assert(B.QM:GetGear("Alice-Realm"), "unhiding should share gear again")
+print("gear ok")
+assert(A.QM:Short("Bob-Realm") == "Bob", "own realm should be dropped")
+assert(A.QM:Short("Bob") == "Bob")
+assert(not A.QM:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "names with spaces are not players")
+assert(not A.QM:IsPlayerSender("Wolf", "Pet-0-1-2-3"), "pets are not players")
+assert(A.QM:IsPlayerSender("Bob", "Player-1-0000ABCD") and A.QM:IsPlayerSender("Bob-Realm", nil))
+
+-- LFG post text: short enough for chat, and other Que Me users read it as a queuer.
+A.QM.db.hostBGs = 0xFF; A.QM.db.hostMax = 40; A.QM.db.hostTip = 99999
+local post = A.QM:GroupFinderText()
+print("LFG post:", post, #post)
+assert(#post <= 255, "Group Finder text too long")
+assert(B.QM:DetectIntent(post:lower()) == "queuer", "LFG post should read as a queuer offer")
+
 A.QM:PrintStatsStatus()
 for _, p in ipairs(A.prints) do print("A>", p) end
 print("ALL TESTS PASSED")
