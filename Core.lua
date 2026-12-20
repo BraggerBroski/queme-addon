@@ -67,36 +67,111 @@ function QM:Notify(msg)
     end
 end
 
-function QM:PlayerName()
-    local name, realm = UnitFullName("player")
-    realm = realm and realm ~= "" and realm or GetNormalizedRealmName and GetNormalizedRealmName() or ""
-    return name, realm
+------------------------------------------------------------------------
+-- Names
+--
+-- WoW Forever characters have a first name and a surname ("Bragger Broski"),
+-- and no realm in their name. There, UnitName returns (first, surname) where
+-- other versions return (name, realm), and chat and addon senders arrive as
+-- "First Surname". Elsewhere names are "Name-Realm" as usual.
+------------------------------------------------------------------------
+local function trim(s) return (s or ""):match("^%s*(.-)%s*$") end
+local function squash(s) return (s or ""):gsub("[%s%-']", ""):lower() end
+
+-- True on WoW Forever (names have surnames, not realms).
+function QM:Surnames()
+    if self.surnameMode == nil then
+        local _, second = UnitName("player")
+        self.surnameMode = (second ~= nil and second ~= "") or ((UnitName("player") or ""):find(" ") ~= nil)
+    end
+    return self.surnameMode
 end
 
--- Full "Name-Realm" so whispers reach the right person on a merged realm.
+-- The full name of a unit: "First Surname" on Forever, "Name-Realm" elsewhere.
+function QM:UnitFullName(unit)
+    local n, second = UnitName(unit)
+    if not n or n == "" then return nil end
+    if second and second ~= "" then
+        if self:Surnames() then return n .. " " .. second end
+        return n .. "-" .. second
+    end
+    return self:FullName(n)
+end
+
+-- My full name, as other players and the network see it.
+function QM:MyName()
+    if not self.myName then
+        if self:Surnames() then
+            self.myName = self:UnitFullName("player")
+        else
+            local name, realm = UnitFullName("player")
+            realm = realm and realm ~= "" and realm or GetNormalizedRealmName and GetNormalizedRealmName() or ""
+            self.myName = realm ~= "" and ((name or UnitName("player")) .. "-" .. realm) or (name or UnitName("player"))
+        end
+    end
+    return self.myName
+end
+
+local function myRealm()
+    local r = GetNormalizedRealmName and GetNormalizedRealmName()
+    if not r or r == "" then local _, ur = UnitFullName("player"); r = ur end
+    return r or ""
+end
+
+-- The one form of a name Que Me stores and sends: "First Surname" on Forever,
+-- "Name-Realm" elsewhere.
 function QM:FullName(name)
-    if not name or name == "" then return name end
+    if not name then return name end
+    name = trim(name)
+    if name == "" then return name end
+    if self:Surnames() then
+        -- No realms on Forever. Drop a realm-like suffix ("Name-Realm"), which old
+        -- versions of Que Me added by mistake.
+        local base, suffix = name:match("^(.-)%-([^%-]+)$")
+        if base and base ~= "" then
+            local _, surname = UnitName("player")
+            local s = squash(suffix)
+            if s == squash(myRealm()) or s == squash(GetRealmName and GetRealmName()) or s == squash(surname) then
+                name = base
+            end
+        end
+        local first, surname = UnitName("player")
+        if name == first and surname and surname ~= "" then return self:MyName() end
+        return name
+    end
     if name:find("-", 1, true) then return name end
-    local _, realm = self:PlayerName()
-    if realm and realm ~= "" then return name .. "-" .. realm end
+    local r = myRealm()
+    if r ~= "" then return name .. "-" .. r end
     return name
 end
-
-local function normRealm(r) return (r or ""):gsub("[%s%-']", ""):lower() end
 
 -- Name for display: drop the realm when it's my own realm.
 function QM:Short(name)
     if not name then return "?" end
+    name = self:FullName(name)
+    if self:Surnames() then return name end
     local base, realm = name:match("^([^%-]+)%-(.+)$")
     if not base then return name end
-    local _, myRealm = self:PlayerName()
-    if normRealm(realm) == normRealm(myRealm) then return base end
+    if squash(realm) == squash(myRealm()) then return base end
     if Ambiguate then return Ambiguate(name, "none") end
     return name
 end
 
+-- The name to whisper or invite.
+function QM:Target(name)
+    if self:Surnames() then return self:FullName(name) end
+    return self:Short(name)
+end
+
 function QM:IsMe(name)
-    return self:Short(name) == UnitName("player") and (not name:find("-", 1, true) or self:FullName(UnitName("player")) == name)
+    if not name then return false end
+    return squash(self:FullName(name)) == squash(self:MyName())
+end
+
+-- Capitalise each word of a typed name ("bragger broski" -> "Bragger Broski").
+function QM:TypedName(text)
+    text = trim(text)
+    return (text:gsub("(%S)(%S*)", function(a, b) return a:upper() .. b end))
 end
 
 function QM:Bracket(level)
@@ -151,10 +226,11 @@ end
 function QM:Invite(name)
     -- Remember who I picked, so a tip they trade me counts toward my reputation.
     if self.S and name then self.S.picked[self:FullName(name)] = self.Now and self:Now() or time() end
+    local target = self:Target(name)
     if C_PartyInfo and C_PartyInfo.InviteUnit then
-        C_PartyInfo.InviteUnit(name)
+        C_PartyInfo.InviteUnit(target)
     elseif InviteUnit then
-        InviteUnit(name)
+        InviteUnit(target)
     end
 end
 
@@ -242,7 +318,7 @@ function QM:Apply(entry)
             entry.bgs and entry.bgs ~= 0 and self:BGText(entry.bgs) or "BGs", UnitLevel("player"),
             self.db.role == "HEAL" and "healer" or "DPS", (UnitClass("player")),
             entry.tip and entry.tip > 0 and (" Happy to tip " .. entry.tip .. "g.") or "")
-        SendChatMessage(msg, "WHISPER", nil, entry.name)
+        SendChatMessage(msg, "WHISPER", nil, self:Target(entry.name))
         self.applied[entry.name] = { time = time(), status = "whispered" }
     end
     self:Changed()
@@ -368,7 +444,8 @@ end)
 SLASH_QUEME1 = "/queme"
 SLASH_QUEME2 = "/qm"
 SlashCmdList.QUEME = function(msg)
-    msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+    local raw = (msg or ""):match("^%s*(.-)%s*$")
+    msg = raw:lower()
     if msg == "host" or msg == "queuer" then
         QM:ShowUI("host")
     elseif msg == "find" or msg == "join" then
@@ -385,14 +462,13 @@ SlashCmdList.QUEME = function(msg)
     elseif msg == "board" or msg == "leaderboard" then
         QM:ShowUI("board")
     elseif msg:match("^profile") then
-        local name = msg:match("^profile%s+(%S+)")
+        local name = raw:match("^%S+%s+(.+)$")
         if name then
-            name = name:sub(1, 1):upper() .. name:sub(2)
+            name = QM:TypedName(name)
         elseif UnitIsPlayer("target") then
-            local n, r = UnitName("target")
-            name = r and r ~= "" and (n .. "-" .. r) or n
+            name = QM:UnitFullName("target")
         else
-            name = UnitName("player")
+            name = QM:MyName()
         end
         QM:ShowProfile(name)
     elseif msg == "minimap" then

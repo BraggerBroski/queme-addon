@@ -174,7 +174,7 @@ end
 function QM:CaptureMyGear()
     if not self.S then return false end
     self.S.gear = self.S.gear or {}
-    local me = self:FullName(UnitName("player"))
+    local me = self:MyName()
     local items = self:ReadUnitGear("player")
     local race, sex = self:UnitLook("player")
     local old = self.S.gear[me]
@@ -213,7 +213,7 @@ end
 function QM:PruneGear()
     if not self.S or not self.S.gear then return end
     local now = self:Now()
-    local me = self:FullName(UnitName("player"))
+    local me = self:MyName()
     for name, g in pairs(self.S.gear) do
         if name ~= me and now - (g.t or 0) > KEEP_GEAR then self.S.gear[name] = nil end
     end
@@ -243,8 +243,8 @@ function QM:UnitForName(name)
     for i = 1, 40 do units[#units + 1] = "raid" .. i end
     for _, u in ipairs(units) do
         if UnitExists and UnitExists(u) and UnitIsPlayer(u) then
-            local n, r = UnitName(u)
-            if n and (QM:FullName(r and r ~= "" and (n .. "-" .. r) or n) == QM:FullName(name) or n == short) then
+            local full = QM:UnitFullName(u)
+            if full and (full == QM:FullName(name) or QM:Short(full) == short) then
                 return u
             end
         end

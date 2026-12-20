@@ -60,6 +60,15 @@ end
 function QM:InitStats()
     local db = self.db
     db.stats = db.stats or {}
+    -- Before 0.3.5, Forever names ("First Surname") were stored with the surname
+    -- as a realm. That data can't be matched up again, so start the stats over once.
+    -- My own queuer counts are kept.
+    if self:Surnames() and (db.nameFormat or 0) < 2 and db.stats then
+        local me = db.stats.me
+        db.stats = { me = me }
+        self.statsWereReset = true
+    end
+    db.nameFormat = 2
     local S = db.stats
     S.matches = S.matches or {}     -- fp -> match
     S.seen = S.seen or {}           -- fp -> time, matches already added to lifetime totals
@@ -71,13 +80,18 @@ function QM:InitStats()
     S.pickedBy = S.pickedBy or {}   -- queuers who picked me -> time (lets me rate them)
     S.picked = S.picked or {}       -- players I picked -> time (tips from them count)
     self.S = S
+    if self.statsWereReset and C_Timer then
+        C_Timer.After(20, function()
+            QM:Print("Que Me now handles Forever's first and last names. Leaderboard stats from before this update were cleared; your queuer counts are kept.")
+        end)
+    end
     self:SyncMyProfile()
     self:PruneStats()
     self:CheckWeekRollover()
 end
 
 function QM:SyncMyProfile()
-    local me = self:FullName(UnitName("player"))
+    local me = self:MyName()
     local p = self.S.profiles[me] or {}
     local _, classFile = UnitClass("player")
     p.role = self.db.role
@@ -118,7 +132,8 @@ end
 
 function QM:NormName(name)
     if not name or name == "" then return nil end
-    name = name:gsub("%s", "")
+    -- Scoreboards can show "Name - Realm"; Forever names keep their space.
+    if not self:Surnames() then name = name:gsub("%s", "") end
     return self:FullName(name)
 end
 
@@ -191,7 +206,7 @@ function QM:CaptureScoreboard()
     self.capturedThisBG = true
     local bg = self:CurrentBGKey() or "BG"
     local fp = self:MatchFingerprint(bg, winner, rows)
-    local me = self:FullName(UnitName("player"))
+    local me = self:MyName()
     local m = self:GetMatch(fp)
     m.bg, m.win, m.br, m.rows, m.complete = bg, winner, self:Bracket(), rows, true
     m.t = m.t or self:Now()
@@ -479,8 +494,7 @@ f:SetScript("OnEvent", function(_, event, ...)
             RequestBattlefieldScoreData()
         end
     elseif event == "TRADE_SHOW" then
-        local name, realm = UnitName("NPC")
-        trade.partner = name and QM:FullName(realm and realm ~= "" and (name .. "-" .. realm) or name)
+        trade.partner = QM:UnitFullName("NPC")
         trade.money, trade.ready = 0, false
     elseif event == "TRADE_ACCEPT_UPDATE" then
         local mine, theirs = ...

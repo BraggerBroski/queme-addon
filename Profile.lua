@@ -265,18 +265,17 @@ function QM:BuildProfilePanel(p)
     pf.search:SetScript("OnEnterPressed", function(self)
         local n = (self:GetText() or ""):match("^%s*(.-)%s*$")
         self:ClearFocus()
-        if n ~= "" then QM:ShowProfile(n:sub(1, 1):upper() .. n:sub(2)) end
+        if n ~= "" then QM:ShowProfile(QM:TypedName(n)) end
     end)
     pf.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     local go = button(p, "Show", 56); go:SetPoint("LEFT", pf.search, "RIGHT", 6, 0)
     go:SetScript("OnClick", function() pf.search:GetScript("OnEnterPressed")(pf.search) end)
     local me = button(p, "Me", 44); me:SetPoint("LEFT", go, "RIGHT", 4, 0)
-    me:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+    me:SetScript("OnClick", function() QM:ShowProfile(QM:MyName()) end)
     local tg = button(p, "Target", 64); tg:SetPoint("LEFT", me, "RIGHT", 4, 0)
     tg:SetScript("OnClick", function()
         if not UnitIsPlayer("target") then QM:Print("Target a player first."); return end
-        local n, r = UnitName("target")
-        QM:ShowProfile(r and r ~= "" and (n .. "-" .. r) or n)
+        QM:ShowProfile(QM:UnitFullName("target"))
     end)
     pf.refresh = button(p, "Refresh", 76); pf.refresh:SetPoint("TOPRIGHT", -6, -6)
     pf.refresh:SetScript("OnClick", function()
@@ -397,7 +396,7 @@ end
 
 function QM:RefreshProfile()
     if not pf.frame or not pf.frame:IsVisible() then return end
-    if not pf.current then pf.current = self:FullName(UnitName("player")) end
+    if not pf.current then pf.current = self:MyName() end
     local P = self:GetProfile(pf.current)
     local card = P.card
     pf.name:SetText(self:ClassColor(P.class, self:Short(P.name)))
@@ -504,7 +503,7 @@ function QM:RefreshProfile()
     local canRate = not isMe and self:CanRate(P.name)
     pf.up:SetShown(canRate); pf.down:SetShown(canRate)
     if canRate then
-        local mine = self.S.ratings[P.name] and self.S.ratings[P.name][self:FullName(UnitName("player"))]
+        local mine = self.S.ratings[P.name] and self.S.ratings[P.name][self:MyName()]
         if mine and mine.v > 0 then pf.up:LockHighlight() else pf.up:UnlockHighlight() end
         if mine and mine.v < 0 then pf.down:LockHighlight() else pf.down:UnlockHighlight() end
     end
@@ -514,9 +513,7 @@ end
 -- Tooltip line
 ------------------------------------------------------------------------
 local function unitFullName(unit)
-    local n, r = UnitName(unit)
-    if not n then return nil end
-    return QM:FullName(r and r ~= "" and (n .. "-" .. r) or n)
+    return QM:UnitFullName(unit)
 end
 
 local function addTooltipLine(tooltip)
@@ -556,8 +553,12 @@ local function menuName(contextData)
     if contextData.unit and UnitIsPlayer(contextData.unit) then return unitFullName(contextData.unit) end
     local n = contextData.name
     if not n then return nil end
-    if contextData.server and contextData.server ~= "" and not n:find("-", 1, true) then n = n .. "-" .. contextData.server end
-    return n
+    local second = contextData.server
+    if second and second ~= "" and not n:find("[%- ]") then
+        -- On Forever the second part is the surname, elsewhere the realm.
+        n = QM:Surnames() and (n .. " " .. second) or (n .. "-" .. second)
+    end
+    return QM:FullName(n)
 end
 
 function QM:InitProfileUI()
