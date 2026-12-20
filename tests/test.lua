@@ -31,6 +31,24 @@ local mA = A.QM.S.matches[fpA]
 print("A witnesses", A.QM:WitnessCount(mA), "ok", mA.ok)
 assert(mA.ok, "A not verified")
 assert(B.QM.S.matches[fpA].ok, "B not verified")
+
+-- Achievements from Alice's own scoreboard: 900k healing, 124k damage, a win.
+local ach = A.QM.S.ach
+assert(ach.games == 1 and ach.wins == 1 and ach.streak == 1, "games/wins/streak")
+for _, id in ipairs({ "heal150", "heal300", "heal500", "dmg100", "topheal" }) do
+  assert(ach.unlocked[id], "should unlock " .. id)
+end
+assert(not ach.unlocked.dmg200 and not ach.unlocked.kb15 and not ach.unlocked.flawless)
+A.QM:RecordMyMatch(fpA, mA)
+assert(ach.games == 1, "a match only counts once")
+local mask = A.QM:AchievementMask()
+local back = A.QM:AchievementsFromMask(mask)
+local cnt = 0; for _ in pairs(ach.unlocked) do cnt = cnt + 1 end
+assert(#back == cnt and cnt >= 5, "mask round trip")
+A.QM:BroadcastProfile()
+H.advance(10)
+assert(B.QM.S.profiles["Alice-Realm"].ach == mask, "achievements travel on the profile card")
+print("achievements ok", cnt)
 local rows = A.QM:BoardRows({ stat = "heal", bracket = 60 })
 print("top healer", rows[1].name, rows[1].heal, "#rows", #rows)
 assert(rows[1].name == "Alice-Realm")
@@ -80,6 +98,11 @@ assert(not B.QM.S.profiles["Alice-Realm"].hidden)
 -- Carl syncs and learns the reset too (via profile broadcast he heard)
 assert(C.QM.S.profiles["Alice-Realm"].resetAt, "C didn't learn reset")
 
+-- Ratings go both ways: a queuer can rate players they picked, too.
+assert(not A.QM:CanRate("Carl-Realm"))
+A.QM.S.picked["Carl-Realm"] = H.now()
+assert(A.QM:CanRate("Carl-Realm"), "queuer can rate who they picked")
+assert(not A.QM:CanRate("Alice-Realm"), "never yourself")
 -- Ratings: Bob picked by Alice can rate her.
 B.QM.S.pickedBy["Alice-Realm"] = H.now()
 B.QM:Rate("Alice-Realm", 1)
@@ -143,22 +166,30 @@ H.advance(30)
 assert(B.QM:GetGear("Alice-Realm"), "unhiding should share gear again")
 print("gear ok")
 
--- WoW Forever: "First Surname" names, no realms.
-local D = H.newClient("Dana", "Realm", 60, "MAGE", "Stone")
+-- WoW Forever: "First Surname" names, no realms. Two ways the client reports them.
+for _, style in ipairs({ "unitname", "fullname" }) do
+  local D = H.newClient("Dana", "Realm", 60, "MAGE", { surname = "Stone", style = style })
+  D.online = false
+  local QD = D.QM
+  assert(QD:Surnames(), style .. ": should detect Forever surnames")
+  assert(QD:MyName() == "Dana Stone", style .. ": " .. tostring(QD:MyName()))
+  assert(QD:FullName("Bob Smith") == "Bob Smith")
+  assert(QD:FullName("Bob Smith-Stone") == "Bob Smith", "old surname-as-realm suffix should go")
+  assert(QD:FullName("Bragger Broski-Broski") == "Bragger Broski", "any suffix after a two-part name goes")
+  assert(QD:FullName("Bob Smith-Realm") == "Bob Smith")
+  assert(QD:FullName("  Bob Smith ") == "Bob Smith")
+  assert(QD:FullName("Dana") == "Dana Stone")
+  assert(QD:IsMe("Dana Stone") and QD:IsMe("Dana-Stone") and QD:IsMe("Dana Stone-Stone") and QD:IsMe("dana stone") and not QD:IsMe("Dana Smith"))
+  assert(QD:Short("Bob Smith") == "Bob Smith" and QD:Target("Bob Smith") == "Bob Smith" and QD:Target("Bob Smith-Stone") == "Bob Smith")
+  assert(QD:NormName("Bob Smith") == "Bob Smith", "scoreboard names keep their space")
+  assert(QD:TypedName("bob smith") == "Bob Smith")
+  assert(QD:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "Forever names have spaces")
+end
+D = H.newClient("Dina", "Realm", 60, "MAGE", { surname = "Stone", style = "fullname" })
 D.online = false
-local QD = D.QM
-assert(QD:Surnames(), "should detect Forever surnames")
-assert(QD:MyName() == "Dana Stone", QD:MyName())
-assert(QD:FullName("Bob Smith") == "Bob Smith")
-assert(QD:FullName("Bob Smith-Stone") == "Bob Smith", "old surname-as-realm suffix should go")
-assert(QD:FullName("Bob Smith-Realm") == "Bob Smith")
-assert(QD:FullName("  Bob Smith ") == "Bob Smith")
-assert(QD:IsMe("Dana Stone") and QD:IsMe("Dana-Stone") and QD:IsMe("dana stone") and not QD:IsMe("Dana Smith"))
-assert(QD:Short("Bob Smith") == "Bob Smith" and QD:Target("Bob Smith") == "Bob Smith")
-assert(QD:NormName("Bob Smith") == "Bob Smith", "scoreboard names keep their space")
-assert(QD:TypedName("bob smith") == "Bob Smith")
-assert(QD:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "Forever names have spaces")
+QD = D.QM
 assert(not A.QM:Surnames(), "normal realms are not surname mode")
+assert(A.QM:FullName("Bob Smith") == "Bob Smith", "never add a realm to a two-part name")
 print("names ok")
 assert(A.QM:Short("Bob-Realm") == "Bob", "own realm should be dropped")
 assert(A.QM:Short("Bob") == "Bob")

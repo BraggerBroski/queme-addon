@@ -79,23 +79,53 @@ end
 local function trim(s) return (s or ""):match("^%s*(.-)%s*$") end
 local function squash(s) return (s or ""):gsub("[%s%-']", ""):lower() end
 
--- True on WoW Forever (names have surnames, not realms).
+-- The game's own realm name, or "" when there isn't one (WoW Forever has none).
+local function realmName()
+    local r = GetNormalizedRealmName and GetNormalizedRealmName()
+    if (not r or r == "") and GetRealmName then r = GetRealmName() end
+    return r or ""
+end
+
+-- First name and surname of a unit on Forever. The game hands the surname back
+-- in different places depending on the call, so look at all of them.
+local function surnameParts(unit)
+    local full = GetUnitName and GetUnitName(unit, false)
+    if full and full:find(" ", 1, true) then
+        return full:match("^(%S+)%s+(.+)$")
+    end
+    local first, second = UnitName(unit)
+    if second and second ~= "" then return first, second end
+    if UnitFullName then
+        local f2, s2 = UnitFullName(unit)
+        if s2 and s2 ~= "" and squash(s2) ~= squash(realmName()) then return f2 or first, s2 end
+    end
+    return first, nil
+end
+
+-- True on WoW Forever, where names are "First Surname" and there are no realms.
 function QM:Surnames()
     if self.surnameMode == nil then
-        local _, second = UnitName("player")
-        self.surnameMode = (second ~= nil and second ~= "") or ((UnitName("player") or ""):find(" ") ~= nil)
+        local toc = GetBuildInfo and select(4, GetBuildInfo())
+        if toc and toc >= 16000 and toc < 20000 then
+            self.surnameMode = true            -- the Forever client (1.60.x)
+        else
+            local _, surname = surnameParts("player")
+            self.surnameMode = surname ~= nil
+        end
     end
     return self.surnameMode
 end
 
 -- The full name of a unit: "First Surname" on Forever, "Name-Realm" elsewhere.
 function QM:UnitFullName(unit)
-    local n, second = UnitName(unit)
-    if not n or n == "" then return nil end
-    if second and second ~= "" then
-        if self:Surnames() then return n .. " " .. second end
-        return n .. "-" .. second
+    if self:Surnames() then
+        local first, surname = surnameParts(unit)
+        if not first or first == "" then return nil end
+        return surname and (first .. " " .. surname) or first
     end
+    local n, realm = UnitName(unit)
+    if not n or n == "" then return nil end
+    if realm and realm ~= "" then return n .. "-" .. realm end
     return self:FullName(n)
 end
 
@@ -103,21 +133,20 @@ end
 function QM:MyName()
     if not self.myName then
         if self:Surnames() then
-            self.myName = self:UnitFullName("player")
+            local first, surname = surnameParts("player")
+            if not surname then return first end   -- not loaded yet: don't cache a half name
+            self.myName = first .. " " .. surname
         else
             local name, realm = UnitFullName("player")
-            realm = realm and realm ~= "" and realm or GetNormalizedRealmName and GetNormalizedRealmName() or ""
-            self.myName = realm ~= "" and ((name or UnitName("player")) .. "-" .. realm) or (name or UnitName("player"))
+            name = name or UnitName("player")
+            realm = realm and realm ~= "" and realm or realmName()
+            self.myName = realm ~= "" and (name .. "-" .. realm) or name
         end
     end
     return self.myName
 end
 
-local function myRealm()
-    local r = GetNormalizedRealmName and GetNormalizedRealmName()
-    if not r or r == "" then local _, ur = UnitFullName("player"); r = ur end
-    return r or ""
-end
+local function myRealm() return realmName() end
 
 -- The one form of a name Que Me stores and sends: "First Surname" on Forever,
 -- "Name-Realm" elsewhere.
@@ -126,21 +155,21 @@ function QM:FullName(name)
     name = trim(name)
     if name == "" then return name end
     if self:Surnames() then
-        -- No realms on Forever. Drop a realm-like suffix ("Name-Realm"), which old
-        -- versions of Que Me added by mistake.
+        -- No realms on Forever, so a name never ends in "-Something". Older
+        -- versions of Que Me added the surname or a realm that way: drop it.
+        local first, surname = surnameParts("player")
         local base, suffix = name:match("^(.-)%-([^%-]+)$")
         if base and base ~= "" then
-            local _, surname = UnitName("player")
             local s = squash(suffix)
-            if s == squash(myRealm()) or s == squash(GetRealmName and GetRealmName()) or s == squash(surname) then
+            if base:find(" ", 1, true) or s == squash(surname) or s == squash(realmName()) then
                 name = base
             end
         end
-        local first, surname = UnitName("player")
-        if name == first and surname and surname ~= "" then return self:MyName() end
+        if name == first and surname then return first .. " " .. surname end
         return name
     end
-    if name:find("-", 1, true) then return name end
+    -- A name with a space is never "Name" + realm; leave it alone.
+    if name:find("-", 1, true) or name:find(" ", 1, true) then return name end
     local r = myRealm()
     if r ~= "" then return name .. "-" .. r end
     return name

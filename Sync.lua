@@ -177,7 +177,8 @@ end
 local function profileMsg()
     local p = QM:SyncMyProfile()
     return enc("P", p.role or "DPS", p.groups or 0, p.pops or 0, p.tips or 0, p.tipTrades or 0,
-        p.hidden and 1 or 0, b36(p.resetAt or 0), p.level or 0, QM.CLASS_INDEX[p.class or ""] or 0)
+        p.hidden and 1 or 0, b36(p.resetAt or 0), p.level or 0, QM.CLASS_INDEX[p.class or ""] or 0,
+        b36(p.ach or 0), p.bestStreak or 0)
 end
 
 function QM:BroadcastProfile()
@@ -207,14 +208,17 @@ function QM:RequestProfile(name)
     self:StatsSend("PG", name)
 end
 
-function QM:CanRate(queuer)
-    local t = self.S.pickedBy[queuer]
-    return t and self:Now() - t < 7 * 86400
+-- Queuers and Que Me players rate each other: you can rate a queuer who picked
+-- you, and a queuer can rate the players they picked, for a week afterwards.
+function QM:CanRate(name)
+    if not name or self:IsMe(name) then return false end
+    local t = math.max(self.S.pickedBy[name] or 0, self.S.picked[name] or 0)
+    return t > 0 and self:Now() - t < 7 * 86400
 end
 
 function QM:Rate(queuer, v)
     if not self:CanRate(queuer) then
-        self:Print("You can rate a queuer only after they've picked you (within the last week).")
+        self:Print("You can rate players you queued with in the last week: the queuer who picked you, or the players you picked.")
         return
     end
     local me = self:MyName()
@@ -434,6 +438,8 @@ function H.P(sender, t)
     prof.resetAt = resetAt > 0 and resetAt or nil
     prof.level = tonumber(t[9]) or prof.level
     prof.class = QM.CLASSES[tonumber(t[10]) or 0] or prof.class
+    if t[11] then prof.ach = n36(t[11]) end
+    if t[12] then prof.bestStreak = tonumber(t[12]) end
     prof.t = QM:Now()
     prof.addon = true
     QM.S.profiles[sender] = prof
@@ -458,6 +464,7 @@ function H.V(sender, t)
     queuer = QM:FullName(queuer)
     QM.S.ratings[queuer] = QM.S.ratings[queuer] or {}
     QM.S.ratings[queuer][sender] = { v = v > 0 and 1 or -1, t = QM:Now() }
+    if QM:IsMe(queuer) and QM.UpdateAchievements then QM:UpdateAchievements(true) end
     QM:Changed()
 end
 

@@ -349,14 +349,37 @@ function QM:BuildProfilePanel(p)
         pf.bgRows[i] = row
     end
 
-    local rep = QM:Card(p, "Queuer reputation")
+    local rep = QM:Card(p, "Reputation")
     rep:SetPoint("TOPLEFT", bgs, "BOTTOMLEFT", 0, -6); rep:SetSize(RW, 76)
     pf.rep = label(rep, "GameFontHighlightSmall", 10, -26, RW - 20)
     pf.rep:SetSpacing(2)
 
-    local aw = QM:Card(p, "Weekly awards")
+    local aw = QM:Card(p, "Achievements & awards")
     aw:SetPoint("TOPLEFT", rep, "BOTTOMLEFT", 0, -6); aw:SetSize(RW, 82)
-    pf.awards = label(aw, "GameFontHighlightSmall", 10, -26, RW - 20)
+    pf.achText = label(aw, "GameFontNormalSmall", 0, 0, 120)
+    pf.achText:ClearAllPoints()
+    pf.achText:SetPoint("TOPRIGHT", -10, -9)
+    pf.achText:SetJustifyH("RIGHT")
+    pf.achIcons = {}
+    for i = 1, #QM.ACHIEVEMENTS do
+        local b = CreateFrame("Frame", nil, aw)
+        b:SetSize(14, 14)
+        b:SetPoint("TOPLEFT", 10 + (i - 1) * 15, -25)
+        b.tex = b:CreateTexture(nil, "ARTWORK")
+        b.tex:SetAllPoints()
+        b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b:EnableMouse(true)
+        b:SetScript("OnEnter", function(self)
+            if not self.a then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(self.a[2])
+            GameTooltip:AddLine(self.a[3], 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        pf.achIcons[i] = b
+    end
+    pf.awards = label(aw, "GameFontHighlightSmall", 10, -44, RW - 20)
     pf.awards:SetSpacing(2)
     pf.cards = { week, bgs, rep, aw }
 
@@ -499,15 +522,34 @@ function QM:RefreshProfile()
             card.groups or 0, card.pops or 0, self:Money(card.tips or 0), card.tipTrades or 0)
         rep[#rep + 1] = "|cffaaaaaaThese counts come from the player's own addon.|r"
     end
-    rep[#rep + 1] = string.format("Thumbs: |cff33ff99%d up|r / |cffff6060%d down|r from players they picked", P.up, P.down)
+    rep[#rep + 1] = string.format("Thumbs: |cff33ff99%d up|r / |cffff6060%d down|r from players they queued with", P.up, P.down)
     pf.rep:SetText(table.concat(rep, "\n"))
 
+    -- Achievements: mine from my own data, others' from their profile card.
+    local got
+    if isMe then
+        got = {}
+        local A = self.AchievementData and self.AchievementData()
+        for _, a in ipairs(self.ACHIEVEMENTS) do if A and A.unlocked[a[1]] then got[#got + 1] = a end end
+    else
+        got = self:AchievementsFromMask(card.ach or 0)
+    end
+    for i, b in ipairs(pf.achIcons) do
+        local a = got[i]
+        b.a = a
+        if a then b.tex:SetTexture("Interface\\Icons\\" .. a[4]); b:Show() else b:Hide() end
+    end
+    local streak = isMe and (self.S.ach and self.S.ach.bestStreak) or card.bestStreak
+    pf.achText:SetText(#got .. "/" .. #self.ACHIEVEMENTS .. ((streak and streak > 0) and ("  ·  best streak " .. streak) or ""))
+
     local aw = {}
-    for j = #P.awards, math.max(1, #P.awards - 4), -1 do
+    if #got == 0 then aw[1] = "|cffaaaaaaNo achievements yet.|r" end
+    for j = #P.awards, math.max(1, #P.awards - 1), -1 do
         local a = P.awards[j]
         aw[#aw + 1] = string.format("|cffffd100%s|r  ·  week of %s  ·  bracket %s", self.AWARD_TEXT[a.a] or a.a, weekText(a.wk), self:BracketText(a.br))
     end
-    pf.awards:SetText(#aw > 0 and table.concat(aw, "\n") or "|cffaaaaaaNo awards yet. Top Healer, Most Killing Blows and Best Win Rate are given each week.|r")
+    if #P.awards == 0 then aw[#aw + 1] = "|cffaaaaaaNo weekly awards yet.|r" end
+    pf.awards:SetText(table.concat(aw, "\n"))
 
     pf.share:SetShown(isMe and not P.hidden and #P.awards > 0)
 
