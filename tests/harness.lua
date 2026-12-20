@@ -69,9 +69,10 @@ local function newClient(name, realm, level, class)
   env.C_PvP = { GetScoreInfo = function(i) return c.score and c.score[i] end }
   env.RequestBattlefieldScoreData = function() end
   env.GetBattlefieldStatus = function() return "none" end
+  env.GetInventoryItemLink = function(unit, slot) if unit == "player" and c.gear then return c.gear[slot] end end
   env.QueMeDB = nil
   local ns = {}
-  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Profile.lua" }) do
+  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Profile.lua" }) do
     local chunk = assert(loadfile(ROOT .. "/" .. file))
     setfenv(chunk, env)
     chunk("QueMe", ns)

@@ -282,6 +282,7 @@ function events:ADDON_LOADED(name)
     end
     if QM.InitStats then QM:InitStats() end
     if QM.InitSync then QM:InitSync() end
+    if QM.InitGear then QM:InitGear() end
     if QM.InitComm then QM:InitComm() end
     if QM.InitProfileUI then QM:InitProfileUI() end
     if QM.InitScanner then QM:InitScanner() end

@@ -12,6 +12,7 @@ Core.lua
 Comm.lua
 Stats.lua
 Sync.lua
+Gear.lua
 Profile.lua
 Scanner.lua
 UI.lua

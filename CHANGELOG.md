@@ -1,5 +1,18 @@
 # Que Me
 
+## v0.3.0
+New look, and gear on profiles.
+
+### New
+- **Sidebar tabs**: the window is bigger and the buttons along the top are now tabs down the left side: Find a Queuer, Be the Queuer, Leaderboard, Profiles and Options. Tabs show what needs you (new requests, your group size, "Picked!"), and the bottom of the sidebar shows whether you're queuing or signed up. Click your name there to open your own profile.
+- **Profiles tab**: profiles open inside the main window instead of a separate one. Look anyone up by name, or press Me or Target.
+- **Gear on profiles**: see what other players are wearing, laid out like the character window, with item quality, item level on each slot and the average item level. Hover an item for its tooltip, shift-click to link it in chat, ctrl-click to try it on.
+- Que Me users share their gear with each other automatically (a few seconds after you change gear). Players without Que Me can be inspected when they're close by: target them or group with them and press Inspect.
+- Click any player in the Find, Queuer or Leaderboard lists to open their profile.
+
+### Changed
+- Hiding your profile also hides your gear.
+
 ## v0.2.0
 Leaderboard and player profiles.
 

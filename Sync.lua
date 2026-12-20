@@ -13,6 +13,7 @@
 --   X  hidden profiles and reset times  VL ratings
 -- Any time:
 --   P  profile card   PG "send me your card"   V thumbs up/down for a queuer
+--   E  equipped gear (one set can take up to 4 parts)
 local _, ns = ...
 local QM = ns.QM
 
@@ -182,6 +183,23 @@ end
 function QM:BroadcastProfile()
     self.lastProfileSent = self:Now()
     self:StatsSend(profileMsg())
+end
+
+-- Gear goes out as "E~time~part~total~items" (see Gear.lua for the item format).
+local function gearMsgs()
+    if QM.db.hideProfile or not QM.CaptureMyGear then return {} end
+    QM:CaptureMyGear()
+    local g = QM:GetGear(UnitName("player"))
+    if not g then return {} end
+    local ts = b36(g.t or QM:Now())
+    local chunks = QM:GearChunks(g.items, MAX_LEN - 12 - #ts)
+    local out = {}
+    for i, body in ipairs(chunks) do out[i] = enc("E", ts, i, #chunks, body) end
+    return out
+end
+
+function QM:BroadcastGear(target)
+    for _, m in ipairs(gearMsgs()) do self:StatsSend(m, target) end
 end
 
 function QM:RequestProfile(name)
@@ -419,11 +437,19 @@ function H.P(sender, t)
     prof.t = QM:Now()
     prof.addon = true
     QM.S.profiles[sender] = prof
+    -- A hidden profile hides its gear too.
+    if prof.hidden and QM.S.gear and QM.S.gear[sender] and QM.S.gear[sender].src == "addon" then QM.S.gear[sender] = nil end
     QM:Changed()
 end
 
 function H.PG(sender)
     QM:StatsSend(profileMsg(), sender)
+    QM:BroadcastGear(sender)
+end
+
+function H.E(sender, t)
+    if not QM.ReceiveGear then return end
+    QM:ReceiveGear(sender, n36(t[2]), tonumber(t[3]) or 0, tonumber(t[4]) or 0, t[5])
 end
 
 function H.V(sender, t)
@@ -474,9 +500,10 @@ function QM:StartStatsSync()
     if self.statsSyncStarted then return end
     self.statsSyncStarted = true
     C_Timer.After(30, function() QM:RequestSync() end)
-    C_Timer.After(40, function() QM:BroadcastProfile() end)
+    C_Timer.After(40, function() QM:BroadcastProfile(); QM:BroadcastGear() end)
     C_Timer.NewTicker(1200, function()
         QM:PruneStats()
+        if QM.PruneGear then QM:PruneGear() end
         QM:CheckWeekRollover()
         QM:BroadcastProfile()
     end)

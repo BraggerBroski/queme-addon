@@ -3,9 +3,10 @@ local _, ns = ...
 local QM = ns.QM
 local band, bor, bxor = bit.band, bit.bor, bit.bxor
 
-local ROWS = 9
+local ROWS = 11
 local ROW_H = 26
-local W, H = 640, 520
+local W, H = 830, 560
+QM.CONTENT_W = W - 196   -- width of the panel beside the sidebar
 
 local ui = {}
 QM.ui = ui
@@ -114,13 +115,18 @@ local function List(parent, y, columns, fill)
         r.btn2 = Button(r, "", 64, 20); r.btn2:SetPoint("RIGHT", r, "RIGHT", -2, 0)
         r:EnableMouse(true)
         r:SetScript("OnEnter", function(self)
-            if not self.item or not self.item.note or self.item.note == "" then return end
+            if not self.item or not self.item.name then return end
             GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
             GameTooltip:SetText(QM:Short(self.item.name))
-            GameTooltip:AddLine(self.item.note, 1, 1, 1, true)
+            if self.item.note and self.item.note ~= "" then GameTooltip:AddLine(self.item.note, 1, 1, 1, true) end
+            GameTooltip:AddLine("Click to see their profile and gear", 0.6, 0.6, 0.6)
             GameTooltip:Show()
         end)
         r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- Clicking a row (not its buttons) opens that player's profile.
+        r:SetScript("OnMouseUp", function(self, button)
+            if button == "LeftButton" and self.item and self.item.name then QM:ShowProfile(self.item.name) end
+        end)
         box.rows[i] = r
     end
     box.empty = Label(box, "", "GameFontDisableSmall")
@@ -452,7 +458,7 @@ local function BuildOptions(p)
 
     local help = Label(p, "", "GameFontHighlightSmall")
     help:SetPoint("TOPLEFT", 16, -36 - (#opts + 3) * 28)
-    help:SetWidth(W - 40)
+    help:SetWidth(QM.CONTENT_W - 30)
     help:SetText(
         "|cffffd100How it works|r\n" ..
         "Queuer: stand at a battlemaster (or a world queue point), open the Be the Queuer tab, pick your battlegrounds, max people and tip, then Start queuing. Pick players from the list, then press Join as Group at the battlemaster.\n\n" ..
@@ -500,13 +506,69 @@ local function sortedPlayers()
     return out
 end
 
+-- Sidebar tabs: key, label, icon, one-line description shown above the panel.
+local TABS = {
+    { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Sign up as Healer or DPS and ask a queuer for a spot." },
+    { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
+    { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's battleground stats from Que Me matches." },
+    { "profile", "Profiles", "Interface\\Icons\\INV_Chest_Plate06", "Records, reputation and gear. Click any player in a list to open theirs." },
+    { "options", "Options", "Interface\\Icons\\INV_Misc_Gear_01", "Settings, and how Que Me works." },
+}
+QM.TABS = TABS
+
 function QM:ShowTab(name)
+    if not ui.panels[name] then name = "find" end
     ui.tab = name
     for key, panel in pairs(ui.panels) do panel:SetShown(key == name) end
-    for key, b in pairs(ui.tabs) do
-        if key == name then b:LockHighlight() else b:UnlockHighlight() end
+    for key, b in pairs(ui.tabs) do b:SetTabSelected(key == name) end
+    for _, def in ipairs(TABS) do
+        if def[1] == name then ui.pageTitle:SetText(def[2]); ui.pageSub:SetText(def[4]) end
     end
     self:RefreshUI()
+end
+
+local SIDE_W = 176
+local TAB_H = 36
+
+local function TabButton(parent, def, index)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(SIDE_W - 12, TAB_H)
+    b:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -64 - (index - 1) * (TAB_H + 2))
+
+    b.sel = b:CreateTexture(nil, "BACKGROUND")
+    b.sel:SetAllPoints()
+    b.sel:SetColorTexture(1, 0.82, 0, 0.16)
+    b.bar = b:CreateTexture(nil, "ARTWORK")
+    b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT"); b.bar:SetWidth(3)
+    b.bar:SetColorTexture(1, 0.82, 0, 0.9)
+    local line = b:CreateTexture(nil, "BACKGROUND")
+    line:SetPoint("BOTTOMLEFT", 8, -1); line:SetPoint("BOTTOMRIGHT", -8, -1); line:SetHeight(1)
+    line:SetColorTexture(1, 1, 1, 0.07)
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints()
+    hl:SetColorTexture(1, 1, 1, 0.07)
+
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetSize(24, 24)
+    b.icon:SetPoint("LEFT", 12, 0)
+    b.icon:SetTexture(def[3])
+    b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+    b.text = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    b.text:SetPoint("LEFT", b.icon, "RIGHT", 10, 0)
+    b.text:SetText(def[2])
+
+    b.badge = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.badge:SetPoint("RIGHT", -8, 0)
+
+    function b:SetTabSelected(on)
+        self.sel:SetShown(on); self.bar:SetShown(on)
+        if on then self.text:SetTextColor(1, 1, 1) else self.text:SetTextColor(1, 0.82, 0) end
+        self.icon:SetDesaturated(not on)
+        self.icon:SetAlpha(on and 1 or 0.8)
+    end
+    b:SetScript("OnClick", function() QM:ShowTab(def[1]) end)
+    return b
 end
 
 function QM:InitUI()
@@ -525,29 +587,109 @@ function QM:InitUI()
     if not f.TitleText then title:SetPoint("TOP", 0, -5) end
     ui.frame = f
 
-    ui.tabs, ui.panels = {}, {}
-    local tabDefs = { { "find", "Find a Queuer (Que Me)", 170 }, { "host", "Be the Queuer", 130 }, { "board", "Leaderboard", 110 }, { "options", "Options", 80 } }
-    local prev
-    for _, def in ipairs(tabDefs) do
-        local b = Button(f, def[2], def[3], 24)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 12, -30) end
-        b:SetScript("OnClick", function() QM:ShowTab(def[1]) end)
-        ui.tabs[def[1]] = b
-        prev = b
+    -- Sidebar
+    local side = CreateFrame("Frame", nil, f)
+    side:SetPoint("TOPLEFT", 6, -26)
+    side:SetPoint("BOTTOMLEFT", 6, 6)
+    side:SetWidth(SIDE_W)
+    local sbg = side:CreateTexture(nil, "BACKGROUND")
+    sbg:SetAllPoints()
+    sbg:SetColorTexture(0, 0, 0, 0.45)
+    local edge = side:CreateTexture(nil, "BORDER")
+    edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(1)
+    edge:SetColorTexture(1, 0.82, 0, 0.35)
+    ui.side = side
 
+    local logo = side:CreateTexture(nil, "ARTWORK")
+    logo:SetSize(40, 40)
+    logo:SetPoint("TOPLEFT", 10, -10)
+    logo:SetTexture("Interface\\Icons\\INV_BannerPVP_02")
+    logo:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    local name = side:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    name:SetPoint("TOPLEFT", logo, "TOPRIGHT", 10, -3)
+    name:SetText("Que Me")
+    local tag = side:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    tag:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
+    tag:SetText("Battleground queues")
+
+    ui.tabs, ui.panels = {}, {}
+    for i, def in ipairs(TABS) do
+        ui.tabs[def[1]] = TabButton(side, def, i)
         local panel = CreateFrame("Frame", nil, f)
-        panel:SetPoint("TOPLEFT", 4, -58)
+        panel:SetPoint("TOPLEFT", side, "TOPRIGHT", 4, -36)
         panel:SetPoint("BOTTOMRIGHT", -4, 4)
         ui.panels[def[1]] = panel
     end
+
+    -- Status block at the bottom of the sidebar.
+    ui.sideStatus = side:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.sideStatus:SetPoint("BOTTOMLEFT", 12, 52)
+    ui.sideStatus:SetWidth(SIDE_W - 20)
+    ui.sideStatus:SetJustifyH("LEFT")
+    ui.sideName = side:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    ui.sideName:SetPoint("BOTTOMLEFT", 12, 26)
+    ui.sideName:SetJustifyH("LEFT")
+    ui.sideLevel = side:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    ui.sideLevel:SetPoint("BOTTOMLEFT", 12, 12)
+    ui.sideLevel:SetJustifyH("LEFT")
+    local me = CreateFrame("Button", nil, side)
+    me:SetPoint("BOTTOMLEFT", 6, 6); me:SetSize(SIDE_W - 12, 40)
+    local mhl = me:CreateTexture(nil, "HIGHLIGHT"); mhl:SetAllPoints(); mhl:SetColorTexture(1, 1, 1, 0.06)
+    me:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+    Tooltip(me, "My profile", "Your record, reputation and gear as other Que Me users see them.")
+
+    -- Page heading
+    ui.pageTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    ui.pageTitle:SetPoint("TOPLEFT", side, "TOPRIGHT", 14, -8)
+    ui.pageSub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ui.pageSub:SetPoint("LEFT", ui.pageTitle, "RIGHT", 12, -1)
+    ui.pageSub:SetPoint("RIGHT", f, "RIGHT", -14, 0)
+    ui.pageSub:SetJustifyH("LEFT")
+    ui.pageSub:SetWordWrap(false)
+    local rule = f:CreateTexture(nil, "ARTWORK")
+    rule:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, -32)
+    rule:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+    rule:SetHeight(1)
+    rule:SetColorTexture(1, 0.82, 0, 0.3)
+
     BuildFind(ui.panels.find)
     BuildHost(ui.panels.host)
     BuildBoard(ui.panels.board)
+    QM:BuildProfilePanel(ui.panels.profile)
     BuildOptions(ui.panels.options)
 
     f:SetScript("OnShow", function() QM:RefreshUI() end)
     QM:CreateMinimapButton()
     QM:ShowTab("find")
+end
+
+-- Sidebar badges and status; cheap, so it runs on every refresh.
+function QM:RefreshSidebar()
+    local asked, picked = 0, 0
+    if self.hosting then
+        for _, pl in pairs(self.players) do
+            if pl.status == "applied" then asked = asked + 1 end
+        end
+    end
+    for _, a in pairs(self.applied) do
+        if a.status == "accepted" then picked = picked + 1 end
+    end
+    local n = self:CountListings()
+    ui.tabs.find.badge:SetText(picked > 0 and "|cff33ff99Picked!|r" or (n > 0 and ("|cffaaaaaa" .. n .. "|r") or ""))
+    ui.tabs.host.badge:SetText(self.hosting and (asked > 0 and ("|cffffd100" .. asked .. " new|r")
+        or ("|cff33ff99" .. self:GroupSize() .. "/" .. (self.db.hostMax or 5) .. "|r")) or "")
+
+    local lines = {}
+    if self.hosting then lines[#lines + 1] = "|cff33ff99*|r Queuing (" .. self:GroupSize() .. "/" .. (self.db.hostMax or 5) .. ")" end
+    if self.seeking then lines[#lines + 1] = "|cff33ff99*|r Signed up as " .. (self.db.role == "HEAL" and "Healer" or "DPS") end
+    if #lines == 0 then lines[1] = "|cff888888Not queuing or signed up|r" end
+    lines[#lines + 1] = "|cff888888Network: " .. self:NetworkStatus() .. "|r"
+    ui.sideStatus:SetText(table.concat(lines, "\n"))
+
+    local _, classFile = UnitClass("player")
+    local className = self.ClassName and self:ClassName(classFile) or ""
+    ui.sideName:SetText(self:ClassColor(classFile, UnitName("player") or ""))
+    ui.sideLevel:SetText("Level " .. (UnitLevel("player") or "?") .. " " .. (className or "") .. "  |cff888888(" .. self:BracketText(self:Bracket()) .. ")|r")
 end
 
 function QM:ShowUI(tab)
@@ -562,8 +704,9 @@ function QM:ToggleUI()
 end
 
 function QM:RefreshUI()
-    if self.RefreshProfile then self:RefreshProfile() end
     if not ui.frame or not ui.frame:IsShown() then return end
+    self:RefreshSidebar()
+    if ui.tab == "profile" then self:RefreshProfile() end
     local db = self.db
     local net = "Network: " .. self:NetworkStatus() .. "  |  Bracket " .. self:BracketText(self:Bracket())
 
