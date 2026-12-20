@@ -142,9 +142,26 @@ A.QM:SetProfileHidden(false)
 H.advance(30)
 assert(B.QM:GetGear("Alice-Realm"), "unhiding should share gear again")
 print("gear ok")
+
+-- WoW Forever: "First Surname" names, no realms.
+local D = H.newClient("Dana", "Realm", 60, "MAGE", "Stone")
+D.online = false
+local QD = D.QM
+assert(QD:Surnames(), "should detect Forever surnames")
+assert(QD:MyName() == "Dana Stone", QD:MyName())
+assert(QD:FullName("Bob Smith") == "Bob Smith")
+assert(QD:FullName("Bob Smith-Stone") == "Bob Smith", "old surname-as-realm suffix should go")
+assert(QD:FullName("Bob Smith-Realm") == "Bob Smith")
+assert(QD:FullName("  Bob Smith ") == "Bob Smith")
+assert(QD:IsMe("Dana Stone") and QD:IsMe("Dana-Stone") and QD:IsMe("dana stone") and not QD:IsMe("Dana Smith"))
+assert(QD:Short("Bob Smith") == "Bob Smith" and QD:Target("Bob Smith") == "Bob Smith")
+assert(QD:NormName("Bob Smith") == "Bob Smith", "scoreboard names keep their space")
+assert(QD:TypedName("bob smith") == "Bob Smith")
+assert(QD:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "Forever names have spaces")
+assert(not A.QM:Surnames(), "normal realms are not surname mode")
+print("names ok")
 assert(A.QM:Short("Bob-Realm") == "Bob", "own realm should be dropped")
 assert(A.QM:Short("Bob") == "Bob")
-assert(not A.QM:IsPlayerSender("Blamethe Pet", "Player-1-0000"), "names with spaces are not players")
 assert(not A.QM:IsPlayerSender("Wolf", "Pet-0-1-2-3"), "pets are not players")
 assert(A.QM:IsPlayerSender("Bob", "Player-1-0000ABCD") and A.QM:IsPlayerSender("Bob-Realm", nil))
 
@@ -156,7 +173,7 @@ assert(#post <= 255, "Group Finder text too long")
 assert(B.QM:DetectIntent(post:lower()) == "queuer", "LFG post should read as a queuer offer")
 
 -- Sharing: nothing goes to chat unless the player asks.
-for _, c in ipairs({ A, B, C }) do assert(#c.sent == 0, c.name .. " posted to chat on its own") end
+for _, c in ipairs({ A, B, C, D }) do assert(#c.sent == 0, c.name .. " posted to chat on its own") end
 local QS = A.QM
 assert(QS.db.shareLine == true, "Get Que Me line should be on by default")
 local w = QS:WithGetLine("Hi! Can you queue me for Arathi Basin?")
@@ -170,7 +187,7 @@ QS:InviteExternal("Zed-Realm")
 assert(#A.sent == 0, "no whisper with the invite when the line is off")
 QS.db.shareLine = true
 QS:InviteExternal("Zed-Realm")
-assert(#A.sent == 1 and A.sent[1].chatType == "WHISPER" and A.sent[1].target == "Zed-Realm", "invite whisper")
+assert(#A.sent == 1 and A.sent[1].chatType == "WHISPER" and A.sent[1].target == "Zed", "invite whisper")
 print("invite whisper:", A.sent[1].msg)
 assert(QS.players["Zed-Realm"].status == "invited")
 for _, c in ipairs({ A, B }) do
@@ -194,6 +211,10 @@ A.env.SlashCmdList.QUEME("guild")
 assert(#A.sent == 3 and A.sent[3].chatType == "GUILD", "/qm guild")
 local chans = QS:ShareChannels(true)
 assert(#chans == 1 and chans[1][1] == "GUILD")
+-- Forever: the invite whisper goes to the full first and last name.
+QD.players["Ann Lee"] = { name = "Ann Lee", source = "lfg", status = "lfg", time = 0 }
+QD:InviteExternal("Ann Lee")
+assert(#D.sent == 1 and D.sent[1].target == "Ann Lee", "Forever invite whisper target " .. tostring(D.sent[1] and D.sent[1].target))
 print("share ok")
 
 A.QM:PrintStatsStatus()

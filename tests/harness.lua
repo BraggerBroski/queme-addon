@@ -9,7 +9,7 @@ local function band(a, b) local r, bitv = 0, 1; while a > 0 and b > 0 do if a % 
 local function bor(a, b) local r, bitv = 0, 1; while a > 0 or b > 0 do if a % 2 == 1 or b % 2 == 1 then r = r + bitv end; a, b, bitv = math.floor(a/2), math.floor(b/2), bitv*2 end; return r end
 local function bxor(a, b) local r, bitv = 0, 1; while a > 0 or b > 0 do if a % 2 ~= b % 2 then r = r + bitv end; a, b, bitv = math.floor(a/2), math.floor(b/2), bitv*2 end; return r end
 
-local function newClient(name, realm, level, class)
+local function newClient(name, realm, level, class, surname)
   local env = setmetatable({}, { __index = _G })
   local c = { name = name, realm = realm, env = env, frames = {}, prints = {} }
   local function frameObj()
@@ -31,8 +31,8 @@ local function newClient(name, realm, level, class)
     NewTicker = function(d, fn) local tk = { d = d, fn = fn, c = c }; tk.t = clock + d; tk.ticker = true; table.insert(timers, tk); return tk end,
   }
   env.bit = { band = band, bor = bor, bxor = bxor }
-  env.UnitName = function(u) if u == "player" then return name end end
-  env.UnitFullName = function() return name, realm end
+  env.UnitName = function(u) if u == "player" then return name, surname end end
+  env.UnitFullName = function() if surname then return name, surname end return name, realm end
   env.UnitClass = function() return class, class end
   env.UnitLevel = function() return level end
   env.UnitRace = function() return "Dwarf", "Dwarf", 3 end

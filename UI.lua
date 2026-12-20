@@ -208,7 +208,7 @@ local function BuildFind(p)
         else
             setButton(r.btn1, "Whisper", function() QM:Apply(e) end)
         end
-        setButton(r.btn2, "Chat", function() ChatFrame_SendTell(QM:Short(e.name)) end)
+        setButton(r.btn2, "Chat", function() ChatFrame_SendTell(QM:Target(e.name)) end)
     end)
 
     ui.refreshBtn = Button(p, "Refresh", 90, 22)
@@ -398,7 +398,7 @@ local function BuildBoard(p)
 
     ui.myProfileBtn = Button(p, "My profile", 100, 22)
     ui.myProfileBtn:SetPoint("BOTTOMLEFT", 10, 12)
-    ui.myProfileBtn:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+    ui.myProfileBtn:SetScript("OnClick", function() QM:ShowProfile(QM:MyName()) end)
 
     ui.syncBtn = Button(p, "Sync now", 90, 22)
     ui.syncBtn:SetPoint("LEFT", ui.myProfileBtn, "RIGHT", 6, 0)
@@ -487,10 +487,14 @@ end
 ------------------------------------------------------------------------
 -- Shown on the General tab. Keep the newest version first.
 local WHATS_NEW = {
-    { "0.3.5", {
+    { "0.3.6", {
         "Share my rank on the Leaderboard, and Share award on your profile, post to guild, party or battleground chat. You see the message first.",
         "Tell my guild button (and /qm guild) posts a short note about Que Me to guild chat.",
         "Whispers and invites to players without Que Me get a short line saying they came from Que Me. Turn it off in Options.",
+    } },
+    { "0.3.5", {
+        "Full Forever names (first and last) work everywhere: whispers, invites, profiles and the leaderboard.",
+        "Leaderboard stats from before this update were cleared once, because they used the wrong names.",
     } },
     { "0.3.3", {
         "Queuers: List in Group Finder button on Be the Queuer. It gives you the steps and a short description to type, and shows when you're listed.",
@@ -581,7 +585,7 @@ local function BuildGeneral(p)
     local bw = math.floor((RW - 32) / 3)
     local prof = Button(st, "My profile", bw, 22)
     prof:SetPoint("BOTTOMLEFT", 10, 10)
-    prof:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+    prof:SetScript("OnClick", function() QM:ShowProfile(QM:MyName()) end)
     local board = Button(st, "Leaderboard", bw, 22)
     board:SetPoint("LEFT", prof, "RIGHT", 6, 0)
     board:SetScript("OnClick", function() QM:ShowTab("board") end)
@@ -616,7 +620,7 @@ function QM:RefreshGeneral()
     ui.gMinimap:SetChecked(not db.minimap.hide)
     ui.gHide:SetChecked(db.hideProfile and true or false)
 
-    local me = self:FullName(UnitName("player"))
+    local me = self:MyName()
     local wk = self:WeeklyTotals()[me]
     local T = ui.gTiles
     T.games.value:SetText(wk and (wk.g .. "  |cff888888" .. wk.w .. "-" .. (wk.g - wk.w) .. "|r") or "0")
@@ -877,7 +881,7 @@ function QM:InitUI()
     local me = CreateFrame("Button", nil, side)
     me:SetPoint("BOTTOMLEFT", 6, 6); me:SetSize(SIDE_W - 12, 40)
     local mhl = me:CreateTexture(nil, "HIGHLIGHT"); mhl:SetAllPoints(); mhl:SetColorTexture(1, 1, 1, 0.06)
-    me:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+    me:SetScript("OnClick", function() QM:ShowProfile(QM:MyName()) end)
     Tooltip(me, "My profile", "Your record, reputation and gear as other Que Me users see them.")
 
     -- Page heading
@@ -929,7 +933,7 @@ function QM:RefreshSidebar()
 
     local _, classFile = UnitClass("player")
     local className = self.ClassName and self:ClassName(classFile) or ""
-    ui.sideName:SetText(self:ClassColor(classFile, UnitName("player") or ""))
+    ui.sideName:SetText(self:ClassColor(classFile, self:MyName() or ""))
     ui.sideLevel:SetText("Level " .. (UnitLevel("player") or "?") .. " " .. (className or "") .. "  |cff888888(" .. self:BracketText(self:Bracket()) .. ")|r")
 end
 
@@ -985,7 +989,7 @@ function QM:RefreshUI()
                 or "No verified matches this week for these filters yet. Matches count once Que Me players in them agree.")
         end
         ui.boardList:Fill(rows, empty or "")
-        local me, mine = self:FullName(UnitName("player")), false
+        local me, mine = self:MyName(), false
         for _, a in ipairs(rows) do if a.name == me then mine = true; break end end
         if mine then ui.shareBoardBtn:Enable() else ui.shareBoardBtn:Disable() end
         local ws = self:WeekStart()

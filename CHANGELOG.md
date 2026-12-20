@@ -1,6 +1,6 @@
 # Que Me
 
-## v0.3.5
+## v0.3.6
 ### New
 - **Share my rank** on the Leaderboard: posts your place on the board you're looking at, like "#1 in healing this week (900k): Healers, Alterac Valley, level 60", to guild, party or battleground chat.
 - **Share award** on your profile: posts your latest weekly award, like "Top Healer for the week of Dec 16, level 50-59".
@@ -9,6 +9,12 @@
 
 ### Good to know
 - Que Me never posts to chat on its own. Share windows show the exact message first, and nothing is sent until you pick guild, party or battleground.
+
+## v0.3.5
+### Fixed
+- **WoW Forever first and last names.** Que Me treated the surname as a realm, so names showed as "Bragger Broski-Broski", whispers and invites went to players who don't exist, and players looked like strangers to their own profile. Names are now kept whole ("Bragger Broski") everywhere: lists, profiles, whispers, invites, the leaderboard, gear and messages between Que Me users. `/qm profile first last` and the profile search take full names.
+- Chat from players with a surname is read again (0.3.3 wrongly skipped names with a space). Pets and NPCs are still ignored.
+- Because the old data used the wrong names, leaderboard stats from before this update are cleared once. Your queuer counts (groups formed, queues popped, tips) are kept.
 
 ## v0.3.4
 ### Fixed

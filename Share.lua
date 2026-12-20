@@ -48,7 +48,7 @@ function QM:InviteExternal(name)
     self:ConvertToRaidIfNeeded()
     self:Invite(name)
     local msg = self:InviteWhisperText()
-    if msg then SendChatMessage(msg, "WHISPER", nil, name) end
+    if msg then SendChatMessage(msg, "WHISPER", nil, self:Target(name)) end
     self:Changed()
 end
 
@@ -75,7 +75,7 @@ end
 
 -- My row on a leaderboard, or nil when I'm not on it.
 function QM:MyBoardRow(opt)
-    local me = self:FullName(UnitName("player"))
+    local me = self:MyName()
     for _, a in ipairs(self:BoardRows(opt)) do
         if a.name == me then return a end
     end
@@ -101,7 +101,7 @@ function QM:AwardShareText(award)
 end
 
 function QM:MyLatestAward()
-    local list = self.S and self.S.awards[self:FullName(UnitName("player"))]
+    local list = self.S and self.S.awards[self:MyName()]
     return list and list[#list]
 end
 

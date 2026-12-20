@@ -87,7 +87,7 @@ function QM:SendAddon(msg, chatType, target)
 end
 
 function QM:Whisper(name, msg)
-    return self:SendAddon(msg, "WHISPER", name)
+    return self:SendAddon(msg, "WHISPER", self:Target(name))
 end
 
 -- fromClick: true when this runs straight from a button press, which lets us
