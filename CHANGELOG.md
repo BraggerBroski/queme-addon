@@ -1,5 +1,10 @@
 # Que Me
 
+## v0.3.2
+### New
+- **Post to LFG** button on the Be the Queuer tab. While you're queuing, one click posts your group in the LookingForGroup channel: battlegrounds, level, group size, how many more you need and your tip, plus a line pointing people to the Que Me addon. Hover the button to see the exact message. It can be used once every 90 seconds so nobody gets reported for spam. The game only allows chat posts from a click, so it never posts on its own.
+- Other Que Me users see these posts as a queuer listing (from chat), the same as any other queue post.
+
 ## v0.3.1
 New look, a General tab, and your character on profiles.
 

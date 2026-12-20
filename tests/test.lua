@@ -143,6 +143,13 @@ H.advance(30)
 assert(B.QM:GetGear("Alice-Realm"), "unhiding should share gear again")
 print("gear ok")
 
+-- LFG post text: short enough for chat, and other Que Me users read it as a queuer.
+A.QM.db.hostBGs = 0xFF; A.QM.db.hostMax = 40; A.QM.db.hostTip = 99999
+local post = A.QM:LFGPostText()
+print("LFG post:", post, #post)
+assert(#post <= 255, "LFG post too long")
+assert(B.QM:DetectIntent(post:lower()) == "queuer", "LFG post should read as a queuer offer")
+
 A.QM:PrintStatsStatus()
 for _, p in ipairs(A.prints) do print("A>", p) end
 print("ALL TESTS PASSED")

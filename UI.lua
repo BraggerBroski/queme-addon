@@ -307,6 +307,19 @@ local function BuildHost(p)
     ui.hostRefresh:SetPoint("LEFT", ui.roleFilter, "RIGHT", 6, 0)
     ui.hostRefresh:SetScript("OnClick", function() QM:Refresh(); QM:BroadcastListing(true) end)
 
+    ui.lfgBtn = Button(p, "Post to LFG", 110, 22)
+    ui.lfgBtn:SetPoint("LEFT", ui.hostRefresh, "RIGHT", 6, 0)
+    ui.lfgBtn:SetScript("OnClick", function() QM:PostToLFG() end)
+    ui.lfgBtn:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Post to LFG")
+        GameTooltip:AddLine("Posts your group in the LookingForGroup channel, so players without Que Me can whisper you, and tells them about the addon:", 1, 1, 1, true)
+        GameTooltip:AddLine(QM:LFGPostText(), 0.6, 0.9, 1, true)
+        GameTooltip:AddLine("Once every " .. QM.LFG_COOLDOWN .. " seconds, so nobody gets reported for spam.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end)
+    ui.lfgBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
     ui.hostStatus = Label(p, "", "GameFontDisableSmall")
     ui.hostStatus:SetPoint("BOTTOMRIGHT", -12, 18)
 end
@@ -473,6 +486,9 @@ end
 ------------------------------------------------------------------------
 -- Shown on the General tab. Keep the newest version first.
 local WHATS_NEW = {
+    { "0.3.2", {
+        "Queuers: Post to LFG button on Be the Queuer. One click posts your group in LookingForGroup.",
+    } },
     { "0.3.1", {
         "New General tab with quick options, your stats and this list.",
         "Profiles show your character in their gear. Drag to rotate, scroll to zoom.",
@@ -881,6 +897,9 @@ function QM:RefreshUI()
         if not ui.hostNote:HasFocus() then ui.hostNote:SetText(db.hostNote or "") end
         ui.hostBtn:SetText(self.hosting and "Stop queuing" or "Start queuing")
         ui.roleFilter:SetText(ROLE_FILTER_TEXT[ui.roleFilterValue or "ALL"])
+        local left = self:LFGCooldownLeft()
+        ui.lfgBtn:SetText(left > 0 and "Posted" or "Post to LFG")
+        if self.hosting and left == 0 then ui.lfgBtn:Enable() else ui.lfgBtn:Disable() end
         ui.hostList:Fill(self.hosting and sortedPlayers() or {},
             self.hosting and "Nobody signed up yet. Players who sign up or ask you show here."
             or "Press Start queuing to see who wants a queue.")

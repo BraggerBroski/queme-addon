@@ -74,6 +74,8 @@ end
 
 -- "queuer" = offering to queue others, "seeker" = wants a queue, nil = unclear.
 function QM:DetectIntent(lower)
+    -- Que Me's own "Post to LFG" text names the addon, which would look like "que me".
+    if lower:find("with the que me addon", 1, true) then return "queuer" end
     if hasAny(lower, ns.SEEKER_WORDS) then return "seeker" end
     if hasAny(lower, ns.QUEUER_WORDS) then return "queuer" end
     if hasWord(lower, "q") or hasWord(lower, "queue") or hasWord(lower, "que") then return "queuer" end
