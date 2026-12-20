@@ -15,6 +15,7 @@ Stats.lua
 Sync.lua
 Gear.lua
 Achievements.lua
+History.lua
 Profile.lua
 Group.lua
 Scanner.lua

@@ -397,6 +397,7 @@ function events:ADDON_LOADED(name)
         C_ChatInfo.RegisterAddonMessagePrefix(QM.PREFIX)
     end
     if QM.InitStats then QM:InitStats() end
+    if QM.InitHistory then QM:InitHistory() end
     if QM.InitGroup then QM:InitGroup() end
     if QM.InitSync then QM:InitSync() end
     if QM.InitGear then QM:InitGear() end
@@ -493,6 +494,8 @@ SlashCmdList.QUEME = function(msg)
             QM:NetworkStatus(), tostring(QM.hosting or false), tostring(QM.seeking or false), QM:CountListings()))
     elseif msg == "stats" then
         QM:PrintStatsStatus()
+    elseif msg == "history" then
+        QM:ShowUI("history")
     elseif msg == "group" then
         QM:ShowUI("group")
     elseif msg == "rate" then

@@ -289,6 +289,29 @@ do
   print("forever verify ok")
 end
 
+-- History: every battleground I finish is saved, once, with my line from the scoreboard.
+do
+  local QA = A.QM
+  local hist = QA.S.history
+  assert(#hist >= 1, "history recorded")
+  local seen = {}
+  for _, e in ipairs(hist) do assert(not seen[e.fp], "history entry twice"); seen[e.fp] = true end
+  local e = hist[#hist]
+  assert(e.bg and e.dmg and e.n and e.rd, "history fields")
+  assert(QA:AddHistory(e.fp, QA.S.matches[e.fp]) == e and #QA.S.history == #hist, "AddHistory is idempotent")
+  local s = QA:HistorySummary({ { won = true, dmg = 1, heal = 0, kb = 0, hk = 0, d = 0 }, { won = true, dmg = 1, heal = 0, kb = 0, hk = 0, d = 0 },
+    { won = false, dmg = 1, heal = 0, kb = 0, hk = 0, d = 0 }, { won = true, dmg = 1, heal = 0, kb = 0, hk = 0, d = 0 },
+    { won = true, dmg = 1, heal = 0, kb = 0, hk = 0, d = 0 }, { won = true, dmg = 1, heal = 0, kb = 0, hk = 0, d = 0 } })
+  assert(s.games == 6 and s.wins == 5 and s.streak == 2 and s.best == 3, "summary streaks")
+  assert(#QA:HistoryRows("ALL", "ALL") == #hist)
+  assert(#QA:HistoryRows("NOPE", "ALL") == 0)
+  -- Backfill on first run from stored scoreboards.
+  QA.S.history = nil; QA.db.historyInit = nil
+  QA:InitHistory()
+  assert(#QA.S.history >= 1, "history backfilled")
+  print("history ok", #QA.S.history)
+end
+
 -- My Group: Que Me group tracking, full listing, rating after a battleground.
 do
   local G = H.newClient("Gus", "Realm", 60, "WARRIOR", { surname = "Hale", style = "fullname" })

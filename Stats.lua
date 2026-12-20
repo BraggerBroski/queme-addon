@@ -247,6 +247,7 @@ function QM:CaptureScoreboard()
     m.mine = true
     self.lastMatch = fp
     if self.RecordMyMatch then self:RecordMyMatch(fp, m) end
+    if self.AddHistory then self:AddHistory(fp, m) end
     self:Print(string.format("Recorded %s (%d players). It counts once %d Que Me players in it agree.",
         self:BGName(bg), #rows, self.db.minWitnesses or 2))
     self:CheckVerified(fp)

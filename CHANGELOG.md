@@ -1,5 +1,11 @@
 # Que Me
 
+## v0.4.3
+### New
+- **History tab.** Every battleground you finish with Que Me running is saved: when, which battleground, won or lost, your damage, healing, killing blows, honorable kills and deaths (with a #1 tag when you topped damage or healing), and whether it's verified on the leaderboard. The top shows your record for the filter: games, wins, losses, win rate, current and best streak, and averages. Filter by battleground and by all time, this week or the last 24 hours.
+- **Scoreboards.** Click a battleground in History to see its full scoreboard, winners first. Click a player there to open their profile. Scoreboards are kept for 3 weeks, your history line for good (up to 500 games).
+- Battlegrounds you played before this update show up too, as far back as Que Me still has their scoreboards. `/qm history` opens the tab.
+
 ## v0.4.2
 ### Fixed
 - **Leaderboards stayed empty on Forever.** Two Que Me players in the same battleground have to agree on the scoreboard before it counts, and on Forever their clients could disagree: one showed "Bragger", the other "Bragger Broski", or one read the damage column a moment before the other. Matches are now matched on first names and the kill, honorable kill and death counts, so both players agree. Que Me also stopped adding the sender's surname as a "realm" to names in shared scoreboards.

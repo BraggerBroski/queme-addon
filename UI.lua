@@ -556,6 +556,158 @@ local function BuildBoard(p)
 end
 
 ------------------------------------------------------------------------
+-- History tab
+------------------------------------------------------------------------
+local HIST_BGS = { "ALL" }
+for _, bg in ipairs(ns.BGS) do HIST_BGS[#HIST_BGS + 1] = bg.key end
+local HIST_PERIODS = { "ALL", "WEEK", "TODAY" }
+local HIST_PERIOD_TEXT = { ALL = "All time", WEEK = "This week", TODAY = "Last 24 hours" }
+
+local function histDate(t)
+    if not t then return "?" end
+    if QM:Now() - t < 86400 and date("%d", t) == date("%d", QM:Now()) then return "Today " .. date("%H:%M", t) end
+    return date("%b %d %H:%M", t)
+end
+
+local function BuildHistory(p)
+    ui.histFilter = { bg = "ALL", period = "ALL" }
+    local card = QM:Card(p, "Your record")
+    card:SetPoint("TOPLEFT", 10, -4); card:SetPoint("TOPRIGHT", -10, -4); card:SetHeight(64)
+    ui.histSum1 = Label(card, "", "GameFontHighlight")
+    ui.histSum1:SetPoint("TOPLEFT", 12, -26)
+    ui.histSum2 = Label(card, "", "GameFontHighlightSmall")
+    ui.histSum2:SetPoint("TOPLEFT", 12, -44)
+    ui.histBG = Button(card, "All battlegrounds", 150, 22)
+    ui.histBG:SetPoint("TOPRIGHT", -12, -8)
+    ui.histBG:SetScript("OnClick", function() ui.histFilter.bg = cycle(HIST_BGS, ui.histFilter.bg); QM:Changed() end)
+    ui.histPeriod = Button(card, "All time", 150, 22)
+    ui.histPeriod:SetPoint("TOPRIGHT", ui.histBG, "BOTTOMRIGHT", 0, -4)
+    ui.histPeriod:SetScript("OnClick", function() ui.histFilter.period = cycle(HIST_PERIODS, ui.histFilter.period); QM:Changed() end)
+
+    ui.histList = List(p, -76, {
+        { "When", 0, 86 }, { "Battleground", 88, 108 }, { "Result", 198, 40 }, { "Damage", 240, 56 },
+        { "Healing", 298, 56 }, { "KB", 356, 26 }, { "HK", 384, 28 }, { "Died", 414, 28 }, { "Counted", 444, 60 },
+    }, function(r, e)
+        r.cells[1]:SetText(histDate(e.t))
+        r.cells[2]:SetText(QM:BGName(e.bg))
+        r.cells[3]:SetText(e.won and "|cff33ff99Won|r" or "|cffff6060Lost|r")
+        r.cells[4]:SetText(QM:Num(e.dmg) .. (e.rd == 1 and e.dmg > 0 and " |cffffd100#1|r" or ""))
+        r.cells[5]:SetText(QM:Num(e.heal) .. (e.rh == 1 and e.heal > 0 and " |cffffd100#1|r" or ""))
+        r.cells[6]:SetText(e.kb); r.cells[7]:SetText(e.hk); r.cells[8]:SetText(e.d)
+        local ok = QM:HistoryStatus(e)
+        r.cells[9]:SetText(ok == true and "|cff33ff99Verified|r" or ok == false and "|cffffd100Waiting|r" or "|cff888888-|r")
+        setButton(r.btn1, nil)
+        local m = QM.S.matches[e.fp]
+        setButton(r.btn2, "Scoreboard", function() QM:ShowScoreboard(e.fp) end, m and m.rows and true or false)
+    end)
+    -- Rows here aren't players: clicking one opens its scoreboard instead of a profile.
+    for _, r in ipairs(ui.histList.rows) do
+        r:SetScript("OnMouseUp", function(self, button)
+            if button == "LeftButton" and self.item and self.item.fp then QM:ShowScoreboard(self.item.fp) end
+        end)
+        r:SetScript("OnEnter", function(self)
+            local e = self.item
+            if not e then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+            GameTooltip:SetText(QM:BGName(e.bg) .. (e.won and "  |cff33ff99Won|r" or "  |cffff6060Lost|r"))
+            GameTooltip:AddLine(date("%A %b %d, %H:%M", e.t), 1, 1, 1)
+            GameTooltip:AddLine(string.format("Damage #%d and healing #%d of %d players", e.rd or 0, e.rh or 0, e.n or 0), 0.8, 0.8, 0.8)
+            local ok = QM:HistoryStatus(e)
+            GameTooltip:AddLine(ok == true and "Verified: counts on the leaderboard."
+                or ok == false and "Waiting for a second Que Me player in this match to agree."
+                or "Scoreboard no longer stored (kept 3 weeks).", 0.6, 0.6, 0.6, true)
+            GameTooltip:AddLine("Click to see the scoreboard", 0.6, 0.6, 0.6)
+            GameTooltip:Show()
+        end)
+    end
+    ui.histStatus = Label(p, "", "GameFontDisableSmall")
+    ui.histStatus:SetPoint("BOTTOMLEFT", 12, 18)
+end
+
+function QM:RefreshHistory()
+    local f = ui.histFilter
+    ui.histBG:SetText(f.bg == "ALL" and "All battlegrounds" or self:BGName(f.bg))
+    ui.histPeriod:SetText(HIST_PERIOD_TEXT[f.period])
+    local rows = self:HistoryRows(f.bg, f.period)
+    local s = self:HistorySummary(rows)
+    if s.games == 0 then
+        ui.histSum1:SetText("|cff888888No battlegrounds yet for this filter.|r")
+        ui.histSum2:SetText("|cff888888Each battleground you finish with Que Me running shows up here.|r")
+    else
+        ui.histSum1:SetText(string.format("%d played  ·  |cff33ff99%d won|r  ·  |cffff6060%d lost|r  ·  %s win rate",
+            s.games, s.wins, s.games - s.wins, self:Pct(s.wins, s.games)))
+        ui.histSum2:SetText(string.format("Streak %d (best %d)  ·  Avg %s damage, %s healing, %.1f KB, %.1f deaths",
+            s.streak, s.best, self:Num(math.floor(s.dmg / s.games)), self:Num(math.floor(s.heal / s.games)), s.kb / s.games, s.d / s.games))
+    end
+    ui.histList:Fill(rows, "Nothing here yet. Play a battleground with Que Me running.")
+    ui.histStatus:SetText(#(self.S.history or {}) .. " battlegrounds saved. Scoreboards are kept for 3 weeks.")
+end
+
+-- Full scoreboard for one stored match.
+function QM:ShowScoreboard(fp)
+    local m = self.S.matches[fp]
+    if not m or not m.rows then self:Print("That scoreboard is no longer stored."); return end
+    if not ui.sb then
+        local f = CreateFrame("Frame", "QueMeScoreboard", UIParent, QM.BACKDROP_TEMPLATE)
+        QM:StyleWindow(f)
+        f:SetSize(620, 440)
+        f:SetPoint("CENTER", 0, 40)
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving)
+        f:SetScript("OnDragStop", f.StopMovingOrSizing)
+        f:SetClampedToScreen(true)
+        tinsert(UISpecialFrames, "QueMeScoreboard")
+        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -6, -6)
+        f.title = Label(f, "", "GameFontNormalLarge")
+        f.title:SetPoint("TOPLEFT", 22, -20)
+        f.sub = Label(f, "", "GameFontHighlightSmall")
+        f.sub:SetPoint("TOPLEFT", 22, -42)
+        local body = CreateFrame("Frame", nil, f)
+        body:SetPoint("TOPLEFT", 8, -56); body:SetPoint("BOTTOMRIGHT", -8, 0)
+        f.list = List(body, 0, {
+            { "Player", 0, 150 }, { "Team", 152, 60 }, { "KB", 214, 30 }, { "HK", 246, 34 }, { "Died", 282, 30 },
+            { "Damage", 314, 70 }, { "Healing", 386, 70 },
+        }, function(r, row)
+            r.cells[1]:SetText((QM:IsMe(row.name) and "|cffffd100>|r " or "") .. QM:ClassColor(row.c, QM:Short(row.name)))
+            r.cells[2]:SetText(row.f == 0 and "|cffff6060Horde|r" or "|cff4fa3ffAlliance|r")
+            r.cells[3]:SetText(row.kb); r.cells[4]:SetText(row.hk); r.cells[5]:SetText(row.d)
+            r.cells[6]:SetText(QM:Num(row.dmg)); r.cells[7]:SetText(QM:Num(row.heal))
+            setButton(r.btn1, nil); setButton(r.btn2, nil)
+        end)
+        f.list:SetScript("OnMouseWheel", function(self, delta)
+            self.offset = math.max(0, math.min((self.count or 0) - ROWS, self.offset - delta))
+            QM:FillScoreboard()
+        end)
+        ui.sb = f
+    end
+    ui.sb.fp = fp
+    ui.sb.list.offset = 0
+    ui.sb:Show()
+    self:FillScoreboard()
+end
+
+function QM:FillScoreboard()
+    local f = ui.sb
+    local m = f and self.S.matches[f.fp]
+    if not m then return end
+    local rows = {}
+    for _, r in ipairs(m.rows) do
+        rows[#rows + 1] = { name = r.n, c = r.c, f = r.f, kb = r.kb, hk = r.hk, d = r.d, dmg = r.dmg, heal = r.heal }
+    end
+    table.sort(rows, function(a, b)
+        if a.f ~= b.f then return a.f == m.win end
+        return (a.dmg + a.heal) > (b.dmg + b.heal)
+    end)
+    local winner = m.win == 0 and "Horde" or "Alliance"
+    f.title:SetText(self:BGName(m.bg):upper())
+    f.sub:SetText(string.format("%s  ·  %s won  ·  %d players  ·  %s", date("%b %d %H:%M", m.t or 0), winner, #rows,
+        m.ok and "|cff33ff99Verified|r" or "|cffffd100Waiting for a second Que Me player|r"))
+    f.list:Fill(rows, "")
+end
+
+------------------------------------------------------------------------
 -- Options tab
 ------------------------------------------------------------------------
 local function BuildOptions(p)
@@ -616,7 +768,7 @@ local function BuildOptions(p)
         "Que Me: choose Healer or DPS and your battlegrounds, then Sign me up. Queuers see you, and you can ask any queuer for a spot. When you're picked you get an invite (accepted for you if the option above is on).\n\n" ..
         "Que Me users talk through a hidden channel, whispers and guild, so it works across layers. Group Finder and chat posts from people without the addon show up too; use Whisper/Invite for them.\n\n" ..
         "Leaderboard: after each battleground, Que Me players in it share the final scoreboard. A match counts once enough of them report the same one. Boards reset at the weekly reset.\n\n" ..
-        "Commands: /qm, /qm host, /qm find, /qm group, /qm rate, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
+        "Commands: /qm, /qm host, /qm find, /qm group, /qm rate, /qm history, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
 end
 
 ------------------------------------------------------------------------
@@ -911,6 +1063,7 @@ local TABS = {
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
     { "group", "My Group", "Interface\\Icons\\Ability_Warrior_RallyingCry", "Your group, the queue, and rating your teammates." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
+    { "history", "History", "Interface\\Icons\\INV_Scroll_03", "Every battleground you've played. Click one to see its scoreboard." },
     { "profile", "Profiles", "Interface\\Icons\\INV_Chest_Plate06", "Records, reputation and gear. Click any player in a list to open theirs." },
     { "options", "Options", "Interface\\Icons\\INV_Misc_Gear_01", "Settings, and how Que Me works." },
 }
@@ -1062,6 +1215,7 @@ function QM:InitUI()
     BuildHost(ui.panels.host)
     BuildGroup(ui.panels.group)
     BuildBoard(ui.panels.board)
+    BuildHistory(ui.panels.history)
     QM:BuildProfilePanel(ui.panels.profile)
     BuildOptions(ui.panels.options)
 
@@ -1146,6 +1300,8 @@ function QM:RefreshUI()
         ui.hostStatus:SetText(string.format("Group %d/%d  |  %s", self:GroupSize(), db.hostMax or 5, net))
     elseif ui.tab == "group" then
         self:RefreshGroupTab()
+    elseif ui.tab == "history" then
+        self:RefreshHistory()
     elseif ui.tab == "board" then
         for _, b in ipairs(ui.boardBtns) do b:SetText(b.def[3](db.board[b.def[1]])) end
         local tiles = ui.boardView ~= "list"
