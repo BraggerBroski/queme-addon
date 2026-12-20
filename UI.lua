@@ -487,6 +487,9 @@ end
 ------------------------------------------------------------------------
 -- Shown on the General tab. Keep the newest version first.
 local WHATS_NEW = {
+    { "0.3.7", {
+        "Fixed: Forever first and last names no longer get \"-Surname\" added (no more \"Bragger Broski-Broski\").",
+    } },
     { "0.3.6", {
         "Share my rank on the Leaderboard, and Share award on your profile, post to guild, party or battleground chat. You see the message first.",
         "Tell my guild button (and /qm guild) posts a short note about Que Me to guild chat.",

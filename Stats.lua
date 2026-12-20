@@ -60,15 +60,15 @@ end
 function QM:InitStats()
     local db = self.db
     db.stats = db.stats or {}
-    -- Before 0.3.5, Forever names ("First Surname") were stored with the surname
-    -- as a realm. That data can't be matched up again, so start the stats over once.
-    -- My own queuer counts are kept.
-    if self:Surnames() and (db.nameFormat or 0) < 2 and db.stats then
+    -- Before 0.3.7, Forever names ("First Surname") could be stored with the
+    -- surname as a realm ("Bragger Broski-Broski"). That data can't be matched up
+    -- again, so start the stats over once. My own queuer counts are kept.
+    if self:Surnames() and (db.nameFormat or 0) < 3 and db.stats then
         local me = db.stats.me
         db.stats = { me = me }
         self.statsWereReset = true
     end
-    db.nameFormat = 2
+    db.nameFormat = 3
     local S = db.stats
     S.matches = S.matches or {}     -- fp -> match
     S.seen = S.seen or {}           -- fp -> time, matches already added to lifetime totals

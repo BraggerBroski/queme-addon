@@ -9,7 +9,11 @@ local function band(a, b) local r, bitv = 0, 1; while a > 0 and b > 0 do if a % 
 local function bor(a, b) local r, bitv = 0, 1; while a > 0 or b > 0 do if a % 2 == 1 or b % 2 == 1 then r = r + bitv end; a, b, bitv = math.floor(a/2), math.floor(b/2), bitv*2 end; return r end
 local function bxor(a, b) local r, bitv = 0, 1; while a > 0 or b > 0 do if a % 2 ~= b % 2 then r = r + bitv end; a, b, bitv = math.floor(a/2), math.floor(b/2), bitv*2 end; return r end
 
-local function newClient(name, realm, level, class, surname)
+-- forever: nil, or { surname = "...", style = "unitname" | "fullname" } to act like a
+-- WoW Forever client ("unitname": UnitName gives the surname; "fullname": only
+-- UnitFullName and GetUnitName do, and there is no realm).
+local function newClient(name, realm, level, class, forever)
+  local surname = forever and forever.surname
   local env = setmetatable({}, { __index = _G })
   local c = { name = name, realm = realm, env = env, frames = {}, prints = {} }
   local function frameObj()
@@ -31,14 +35,18 @@ local function newClient(name, realm, level, class, surname)
     NewTicker = function(d, fn) local tk = { d = d, fn = fn, c = c }; tk.t = clock + d; tk.ticker = true; table.insert(timers, tk); return tk end,
   }
   env.bit = { band = band, bor = bor, bxor = bxor }
-  env.UnitName = function(u) if u == "player" then return name, surname end end
+  local style = forever and forever.style
+  env.UnitName = function(u) if u == "player" then if style == "unitname" then return name, surname end return name end end
   env.UnitFullName = function() if surname then return name, surname end return name, realm end
+  env.GetUnitName = function(u) if u == "player" then return surname and (name .. " " .. surname) or name end end
+  env.GetBuildInfo = function() return "1.0", "1", "", style == "fullname" and 16001 or 11509 end
   env.UnitClass = function() return class, class end
   env.UnitLevel = function() return level end
   env.UnitRace = function() return "Dwarf", "Dwarf", 3 end
   env.UnitSex = function() return 2 end
   env.UnitFactionGroup = function() return "Alliance" end
-  env.GetNormalizedRealmName = function() return realm end
+  env.GetNormalizedRealmName = function() if style == "fullname" then return nil end return realm end
+  env.GetRealmName = env.GetNormalizedRealmName
   env.Ambiguate = function(n) return (n:gsub("%-.*$", "")) end
   env.time = function() return clock end
   env.GetServerTime = function() return clock end

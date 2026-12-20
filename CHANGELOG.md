@@ -1,5 +1,10 @@
 # Que Me
 
+## v0.3.7
+### Fixed
+- **"Bragger Broski-Broski" is gone for good.** On the live Forever client the game reports the surname in a different place than Que Me expected, so 0.3.5 didn't notice it was running on Forever and kept adding the surname as a realm. Que Me now recognises the Forever client directly and never adds a "-Name" to anyone. Clicking your own character, whispers, invites and profile requests all use the full first and last name.
+- Names saved with the extra "-Surname" are cleaned up, and leaderboard stats saved with those names are cleared once (your queuer counts are kept).
+
 ## v0.3.6
 ### New
 - **Share my rank** on the Leaderboard: posts your place on the board you're looking at, like "#1 in healing this week (900k): Healers, Alterac Valley, level 60", to guild, party or battleground chat.
