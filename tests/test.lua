@@ -248,6 +248,89 @@ QD:InviteExternal("Ann Lee")
 assert(#D.sent == 1 and D.sent[1].target == "Ann Lee", "Forever invite whisper target " .. tostring(D.sent[1] and D.sent[1].target))
 print("share ok")
 
+-- My Group: Que Me group tracking, full listing, rating after a battleground.
+do
+  local G = H.newClient("Gus", "Realm", 60, "WARRIOR", { surname = "Hale", style = "fullname" })
+  local QG, E = G.QM, G.env
+  E.GetTime = function() return H.now() end
+  local party = { party1 = { "Ann Lee", "PRIEST", 58 }, party2 = { "Bo Rook", "MAGE", 60 } }
+  local size = 1
+  E.IsInGroup = function() return size > 1 end
+  E.IsInRaid = function() return false end
+  E.GetNumGroupMembers = function() return size > 1 and size or 0 end
+  E.UnitExists = function(u) return party[u] ~= nil and tonumber(u:match("%d+")) < size end
+  E.UnitIsUnit = function(a, b) return a == b end
+  local baseGUN, baseClass, baseLevel = E.GetUnitName, E.UnitClass, E.UnitLevel
+  E.GetUnitName = function(u, ...) if party[u] then return party[u][1] end return baseGUN(u, ...) end
+  E.UnitClass = function(u) if party[u] then return party[u][2], party[u][2] end return baseClass(u) end
+  E.UnitLevel = function(u) if party[u] then return party[u][3] end return baseLevel(u) end
+  E.UnitInParty = function(n) for i = 1, size - 1 do if party["party" .. i][1]:match("^%S+") == n or party["party" .. i][1] == n then return true end end return false end
+  E.UnitInRaid = function() return false end
+  local function roster() for _, f in ipairs(G.frames) do if f.events.GROUP_ROSTER_UPDATE and f.scripts.OnEvent then f.scripts.OnEvent(f, "GROUP_ROSTER_UPDATE") end end end
+  local function fire(ev) for _, f in ipairs(G.frames) do if f.events[ev] and f.scripts.OnEvent then f.scripts.OnEvent(f, ev) end end end
+
+  assert(QG.db.ratePrompt == true, "rate prompt on by default")
+  assert(QG:QueMeGroup() == nil and not QG:CanRate("Ann Lee"))
+  -- A group that didn't come from Que Me isn't tracked.
+  size = 2; roster()
+  assert(QG:QueMeGroup() == nil, "plain group is not a Que Me group")
+  size = 1; roster()
+
+  QG.db.hostMax = 3
+  QG:StartHosting()
+  size = 2; roster()
+  local g = QG:QueMeGroup()
+  assert(g and QG:IsMe(g.leader) and g.members["Ann Lee"] and g.members["Ann Lee"].class == "PRIEST", "queuer's group tracked")
+  assert(QG:CanRate("Ann Lee"), "can rate a Que Me groupmate")
+  assert(not QG.unlistedFull)
+  local before = #G.prints
+  size = 3; roster()
+  assert(QG.unlistedFull, "listing comes down when full")
+  local foundFull = false
+  for i = before + 1, #G.prints do if G.prints[i]:find("group is full") then foundFull = true end end
+  assert(foundFull, "told the group is full")
+  -- While full, the heartbeat does not relist.
+  local sentLists = 0
+  local realBroadcast = QG.Broadcast
+  QG.Broadcast = function(self, m, ...) if m:find("^LIST") then sentLists = sentLists + 1 end return realBroadcast(self, m, ...) end
+  QG:BroadcastListing(false)
+  assert(sentLists == 0, "no LIST while full")
+  size = 2; roster()
+  assert(not QG.unlistedFull and sentLists >= 1, "relisted when a spot opens")
+  size = 3; roster()
+  QG.Broadcast = realBroadcast
+  assert(#QG:GroupMembers() == 2 and QG:GroupMembers()[1].name == "Ann Lee")
+
+  -- Battleground ends: the roster inside doesn't change the record, and the prompt waits until I'm out.
+  G.instType, G.instName = "pvp", "Warsong Gulch"
+  G.winner = 1
+  fire("UPDATE_BATTLEFIELD_SCORE")
+  assert(QG.ratePending, "prompt queued at BG end")
+  size = 10; roster()
+  assert(#QG:GroupMembers() == 2, "BG raid doesn't replace the group")
+  local shown
+  QG.ShowRatePrompt = function(self, bg) shown = bg or "none" end
+  size = 3
+  G.instType, G.instName, G.winner = "none", nil, nil
+  fire("PLAYER_ENTERING_WORLD")
+  H.advance(5)
+  assert(shown, "rate prompt shown after leaving the BG")
+  -- Rating a groupmate works and goes out to the network.
+  QG:Rate("Bo Rook", 1)
+  assert(QG:MyRating("Bo Rook") == 1)
+  -- Turned off: no prompt.
+  shown = nil
+  QG.db.ratePrompt = false
+  G.instType, G.winner = "pvp", 1; fire("UPDATE_BATTLEFIELD_SCORE")
+  G.instType, G.winner = "none", nil; fire("PLAYER_ENTERING_WORLD"); H.advance(5)
+  assert(not shown, "no prompt when turned off")
+  -- Leaving the group clears it; the week-long right to rate stays.
+  QG:StopHosting()
+  size = 1; roster()
+  assert(QG:QueMeGroup() == nil and QG:CanRate("Ann Lee"))
+  print("group ok")
+end
+
 A.QM:PrintStatsStatus()
 for _, p in ipairs(A.prints) do print("A>", p) end
 print("ALL TESTS PASSED")

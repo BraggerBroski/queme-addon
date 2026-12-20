@@ -79,6 +79,7 @@ function QM:InitStats()
     S.me = S.me or { groups = 0, pops = 0, tips = 0, tipTrades = 0 }
     S.pickedBy = S.pickedBy or {}   -- queuers who picked me -> time (lets me rate them)
     S.picked = S.picked or {}       -- players I picked -> time (tips from them count)
+    S.groupedWith = S.groupedWith or {} -- teammates in my Que Me group -> time (lets us rate each other)
     self.S = S
     if self.statsWereReset and C_Timer then
         C_Timer.After(20, function()
