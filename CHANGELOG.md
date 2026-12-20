@@ -1,5 +1,11 @@
 # Que Me
 
+## v0.4.2
+### Fixed
+- **Leaderboards stayed empty on Forever.** Two Que Me players in the same battleground have to agree on the scoreboard before it counts, and on Forever their clients could disagree: one showed "Bragger", the other "Bragger Broski", or one read the damage column a moment before the other. Matches are now matched on first names and the kill, honorable kill and death counts, so both players agree. Que Me also stopped adding the sender's surname as a "realm" to names in shared scoreboards.
+- Matches you played on 0.4.0 or 0.4.1 that never got verified are offered again after you log in, so they can still count once your teammate has updated too.
+- `/qm stats` now shows your last match's ID and who vouched for it, plus the match IDs heard from other players, to make problems like this easy to spot.
+
 ## v0.4.1
 ### Fixed
 - **My Group showed "not in a Que Me group" while you were in one.** Right after logging in or a /reload, the game can report only your first name for a moment, and Que Me took that to mean you'd left your group. My Group now shows any party you're in, says when it was formed with Que Me, and lets you rate everyone in it.
