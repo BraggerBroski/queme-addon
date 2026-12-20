@@ -319,7 +319,9 @@ end
 ------------------------------------------------------------------------
 -- Leaderboard tab
 ------------------------------------------------------------------------
-local STATS = { "dmg", "heal", "kb", "w", "ratio" }
+local STATS = { "dmg", "heal", "kb", "hk", "w", "ratio", "g" }
+-- Tiles on the overview, in order.
+local TILE_STATS = { "dmg", "heal", "kb", "w", "ratio", "hk" }
 local ROLES = { "ALL", "HEAL", "DPS" }
 local ROLE_TEXT = { ALL = "All roles", HEAL = "Healers", DPS = "DPS" }
 local CLASS_CHOICES = { "ALL", "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
@@ -340,13 +342,12 @@ end
 local function statValue(a, stat)
     if stat == "ratio" then return QM:Pct(a.w, a.g) end
     if stat == "w" then return tostring(a.w) end
-    if stat == "kb" then return tostring(a.kb) end
+    if stat == "kb" or stat == "hk" or stat == "g" then return tostring(a[stat]) end
     return QM:Num(a[stat])
 end
 
 local function BuildBoard(p)
     local defs = {
-        { "stat", STATS, function(v) return "Rank by: " .. QM.STAT_TEXT[v] end },
         { "role", ROLES, function(v) return ROLE_TEXT[v] end },
         { "class", CLASS_CHOICES, function(v) return v == "ALL" and "All classes" or QM:ClassColor(v, QM:ClassName(v)) end },
         { "bg", { "ALL", "WSG", "AB", "DI", "AV" }, function(v) return v == "ALL" and "All battlegrounds" or QM:BGName(v) end },
@@ -357,11 +358,15 @@ local function BuildBoard(p)
         end },
     }
     ui.boardBtns = {}
-    local widths = { 150, 90, 100, 130, 130 }
-    local prev
+    local widths = { 90, 100, 130, 130 }
+    -- "All boards" goes back from one board to the overview tiles.
+    ui.boardBack = Button(p, "< All boards", 110, 22)
+    ui.boardBack:SetPoint("TOPLEFT", 10, -6)
+    ui.boardBack:SetScript("OnClick", function() ui.boardView = "tiles"; QM:Changed() end)
+    local prev = ui.boardBack
     for i, d in ipairs(defs) do
         local b = Button(p, "", widths[i], 22)
-        if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 10, -6) end
+        b:SetPoint("LEFT", prev, "RIGHT", 4, 0)
         b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         b:SetScript("OnClick", function(_, button)
             local list, cur = d[2], QM.db.board[d[1]]
@@ -380,9 +385,58 @@ local function BuildBoard(p)
         ui.boardBtns[i] = b
         prev = b
     end
-    Tooltip(ui.boardBtns[1], "Rank by", "Click to change, right-click to go back. Win ratio needs a few games this week to rank (set in Options).")
+    Tooltip(ui.boardBtns[1], "Filters", "Click to change, right-click to go back. Filters apply to every board.")
+    ui.boardTitle = Label(p, "", "GameFontNormalLarge")
+    ui.boardTitle:SetPoint("TOPLEFT", 12, -36)
 
-    ui.boardList = List(p, -34, {
+    -- Overview: one tile per board with the top players and your place.
+    ui.boardTiles = CreateFrame("Frame", nil, p)
+    ui.boardTiles:SetPoint("TOPLEFT", 0, -34)
+    ui.boardTiles:SetPoint("BOTTOMRIGHT", 0, 40)
+    ui.tiles = {}
+    local cols, gap = 3, 8
+    local tw = math.floor((QM.CONTENT_W - 20 - (cols - 1) * gap) / cols)
+    for i, stat in ipairs(TILE_STATS) do
+        local t = CreateFrame("Button", nil, ui.boardTiles, QM.BACKDROP_TEMPLATE)
+        QM:StyleCard(t)
+        t:SetSize(tw, 206)
+        t:SetPoint("TOPLEFT", 10 + ((i - 1) % cols) * (tw + gap), -4 - math.floor((i - 1) / cols) * (206 + gap))
+        local hl = t:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetPoint("TOPLEFT", 3, -3); hl:SetPoint("BOTTOMRIGHT", -3, 3)
+        hl:SetColorTexture(1, 0.82, 0, 0.08)
+        t.title = t:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        t.title:SetPoint("TOPLEFT", 10, -9)
+        t.title:SetText(QM.STAT_TEXT[stat]:upper())
+        t.more = t:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        t.more:SetPoint("TOPRIGHT", -10, -10)
+        t.more:SetText("View all >")
+        t.rows = {}
+        for j = 1, 5 do
+            local y = -32 - (j - 1) * 22
+            local rank = t:CreateFontString(nil, "OVERLAY", j == 1 and "GameFontNormal" or "GameFontHighlightSmall")
+            rank:SetPoint("TOPLEFT", 10, y); rank:SetWidth(18); rank:SetJustifyH("LEFT")
+            local name = t:CreateFontString(nil, "OVERLAY", j == 1 and "GameFontHighlight" or "GameFontHighlightSmall")
+            name:SetPoint("TOPLEFT", 30, y); name:SetWidth(tw - 100); name:SetJustifyH("LEFT"); name:SetWordWrap(false)
+            local val = t:CreateFontString(nil, "OVERLAY", j == 1 and "GameFontNormal" or "GameFontHighlightSmall")
+            val:SetPoint("TOPRIGHT", -10, y); val:SetJustifyH("RIGHT")
+            t.rows[j] = { rank = rank, name = name, val = val }
+        end
+        local rule = QM:Rule(t)
+        rule:SetPoint("BOTTOMLEFT", 10, 34); rule:SetPoint("BOTTOMRIGHT", -10, 34)
+        t.you = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        t.you:SetPoint("BOTTOMLEFT", 10, 13)
+        t.you:SetWidth(tw - 20); t.you:SetJustifyH("LEFT")
+        t.stat = stat
+        t:SetScript("OnClick", function()
+            QM.db.board.stat = stat
+            ui.boardView = "list"
+            ui.boardList.offset = 0
+            QM:Changed()
+        end)
+        ui.tiles[i] = t
+    end
+
+    ui.boardList = List(p, -60, {
         { "#", 0, 26 }, { "Player", 28, 150 }, { "Stat", 180, 80 }, { "Games", 262, 46 }, { "W-L", 310, 60 }, { "Win %", 372, 50 },
     }, function(r, a)
         local me = QM:IsMe(a.name)
@@ -772,7 +826,7 @@ local TABS = {
     { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and achievements." },
     { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Sign up as Healer or DPS and ask a queuer for a spot." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
-    { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's battleground stats from Que Me matches." },
+    { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
     { "profile", "Profiles", "Interface\\Icons\\INV_Chest_Plate06", "Records, reputation and gear. Click any player in a list to open theirs." },
     { "options", "Options", "Interface\\Icons\\INV_Misc_Gear_01", "Settings, and how Que Me works." },
 }
@@ -1002,6 +1056,41 @@ function QM:RefreshUI()
         ui.hostStatus:SetText(string.format("Group %d/%d  |  %s", self:GroupSize(), db.hostMax or 5, net))
     elseif ui.tab == "board" then
         for _, b in ipairs(ui.boardBtns) do b:SetText(b.def[3](db.board[b.def[1]])) end
+        local tiles = ui.boardView ~= "list"
+        ui.boardTiles:SetShown(tiles)
+        ui.boardList:SetShown(not tiles)
+        ui.boardTitle:SetShown(not tiles)
+        ui.boardBack:SetShown(not tiles)
+        ui.shareBoardBtn:SetShown(not tiles)
+        if tiles then
+            local me = self:MyName()
+            local base = boardOpt()
+            for _, t in ipairs(ui.tiles) do
+                base.stat = t.stat
+                local rows = self:BoardRows(base)
+                for j, row in ipairs(t.rows) do
+                    local a = rows[j]
+                    row.rank:SetText(a and (j .. ".") or "")
+                    row.name:SetText(a and ((self:IsMe(a.name) and "|cffffd100>|r " or "") .. self:ClassColor(a.class, self:Short(a.name))) or "")
+                    row.val:SetText(a and statValue(a, t.stat) or "")
+                end
+                if #rows == 0 then t.rows[1].name:SetText("|cff888888Nobody yet this week|r") end
+                local mine
+                for _, a in ipairs(rows) do if a.name == me then mine = a; break end end
+                if self.db.hideProfile then
+                    t.you:SetText("|cff888888You: hidden|r")
+                elseif mine then
+                    t.you:SetText(string.format("|cffffd100You: #%d|r of %d  ·  %s", mine.rank, #rows, statValue(mine, t.stat)))
+                else
+                    t.you:SetText(t.stat == "ratio" and ("|cff888888You: needs " .. (db.minRatioGames or 5) .. "+ games this week|r")
+                        or "|cff888888You: not on this board yet|r")
+                end
+            end
+            ui.boardStatus:SetText(string.format("Resets in %s  |  %d verified matches this week  |  %s",
+                self:Duration(self:WeekStart() + 7 * 86400 - self:Now()), self:VerifiedThisWeek(), self:NetworkStatus()))
+            return
+        end
+        ui.boardTitle:SetText(self.STAT_TEXT[db.board.stat] or "")
         local rows = self:BoardRows(boardOpt())
         local empty
         if self.db.hideProfile then

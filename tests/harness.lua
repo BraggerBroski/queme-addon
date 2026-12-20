@@ -92,6 +92,7 @@ local function newClient(name, realm, level, class, forever)
     chunk("QueMe", ns)
   end
   c.QM = ns.QM
+  c.ns = ns
   ns.QM.InitUI = nil
   ns.QM.Changed = function() end
   -- fire ADDON_LOADED

@@ -23,7 +23,7 @@ local CLASS_INDEX = {}
 for i, c in ipairs(QM.CLASSES) do CLASS_INDEX[c] = i end
 QM.CLASS_INDEX = CLASS_INDEX
 
-QM.STAT_TEXT = { dmg = "Damage", heal = "Healing", kb = "Killing blows", w = "Wins", ratio = "Win ratio" }
+QM.STAT_TEXT = { dmg = "Damage", heal = "Healing", kb = "Killing blows", hk = "Honorable kills", w = "Wins", ratio = "Win ratio", g = "Games played" }
 QM.AWARD_TEXT = { HEAL = "Top Healer", KB = "Most Killing Blows", RATIO = "Best Win Rate" }
 
 ------------------------------------------------------------------------
