@@ -421,6 +421,17 @@ function QM:GroupFinderText()
     return text .. ". Whisper me, or sign up with the Que Me addon!"
 end
 
+-- A short line to type into the Group Finder description (the game blocks pasting there).
+function QM:GroupFinderShortText()
+    local db = self.db
+    local need = math.max(0, (db.hostMax or 5) - self:GroupSize())
+    local bgs = self:BGText(db.hostBGs, true)
+    if bgs == "All" or bgs == "Any" then bgs = "any BG" end
+    local text = "Que Me queuer: " .. bgs .. ", need " .. need
+    if (db.hostTip or 0) > 0 then text = text .. ", tip " .. db.hostTip .. "g" end
+    return text
+end
+
 function QM:IsListedInGroupFinder()
     if not (C_LFGList and C_LFGList.HasActiveEntryInfo) then return false end
     local ok, listed = pcall(C_LFGList.HasActiveEntryInfo)

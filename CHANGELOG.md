@@ -1,5 +1,9 @@
 # Que Me
 
+## v0.3.4
+### Fixed
+- **List in Group Finder** no longer asks you to paste: the game blocks pasting into the Group Finder description. It now shows a short line to type instead (like "Que Me queuer: AB, need 3, tip 5g"). The description is optional, and Que Me users see your listing either way.
+
 ## v0.3.3
 ### Fixed
 - Odd names (with spaces, like "Blamethe Pet-Broski") showing up as chat sign-ups on Be the Queuer. Que Me now only reads chat from real players, not pets, NPCs or community names.

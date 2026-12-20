@@ -479,7 +479,7 @@ end
 -- Shown on the General tab. Keep the newest version first.
 local WHATS_NEW = {
     { "0.3.3", {
-        "Queuers: List in Group Finder button on Be the Queuer. It writes a description for your Battlegrounds listing and shows when you're listed.",
+        "Queuers: List in Group Finder button on Be the Queuer. It gives you the steps and a short description to type, and shows when you're listed.",
     } },
     { "0.3.1", {
         "New General tab with quick options, your stats and this list.",
@@ -647,22 +647,14 @@ function QM:ShowGroupFinderHelper()
         steps:SetWidth(396)
         steps:SetSpacing(3)
         steps:SetText(
-            "1. Press |cffffd100Ctrl+C|r to copy the description below.\n" ..
-            "2. Open the Group Finder (the eye button, or your Group Finder key) and choose |cffffd100Battlegrounds|r.\n" ..
-            "3. Tick the battlegrounds you're queuing, click the description box, press |cffffd100Ctrl+V|r, then List.")
+            "1. Open the Group Finder (the eye button, or your Group Finder key) and choose |cffffd100Battlegrounds|r.\n" ..
+            "2. Tick the battlegrounds you're queuing.\n" ..
+            "3. Type this in the description box (the game doesn't allow pasting there), then press List:")
         local box = QM:Card(f)
         box:SetPoint("TOPLEFT", 18, -112); box:SetPoint("TOPRIGHT", -18, -112); box:SetHeight(64)
-        local e = CreateFrame("EditBox", nil, box)
-        e:SetPoint("TOPLEFT", 10, -8); e:SetPoint("BOTTOMRIGHT", -10, 8)
-        e:SetMultiLine(true)
-        e:SetFontObject("ChatFontNormal")
-        e:SetAutoFocus(false)
-        e:SetMaxLetters(255)
-        e:SetScript("OnEscapePressed", function(self) self:ClearFocus(); f:Hide() end)
-        -- Keep the text as Que Me wrote it, so Ctrl+C always copies the whole thing.
-        e:SetScript("OnTextChanged", function(self, user) if user then self:SetText(f.text or ""); self:HighlightText() end end)
-        e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
-        e:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+        local e = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+        e:SetPoint("TOPLEFT", 12, -10); e:SetPoint("BOTTOMRIGHT", -12, 10)
+        e:SetJustifyH("CENTER"); e:SetJustifyV("MIDDLE")
         f.edit = e
         f.status = Label(f, "", "GameFontHighlightSmall")
         f.status:SetPoint("TOPLEFT", 22, -188)
@@ -670,7 +662,7 @@ function QM:ShowGroupFinderHelper()
         local done = Button(f, "Done", 90, 22)
         done:SetPoint("BOTTOMRIGHT", -18, 16)
         done:SetScript("OnClick", function() f:Hide() end)
-        local note = Label(f, "The game only lets its own Group Finder window create listings.", "GameFontDisableSmall")
+        local note = Label(f, "The description is optional: Que Me users see your listing either way.", "GameFontDisableSmall")
         note:SetPoint("BOTTOMLEFT", 22, 22)
         note:SetWidth(290)
         f:SetScript("OnUpdate", function(self, elapsed)
@@ -686,12 +678,9 @@ function QM:ShowGroupFinderHelper()
     if not self.hosting then
         self:Print("Tip: press Start queuing too, so Que Me users can find and ask you.")
     end
-    f.text = self:GroupFinderText()
-    f.edit:SetText(f.text)
+    f.edit:SetText(self:GroupFinderShortText())
     f.t = 1
     f:Show()
-    f.edit:SetFocus()
-    f.edit:HighlightText()
 end
 
 ------------------------------------------------------------------------
