@@ -343,7 +343,7 @@ local function BuildGroup(p)
         { "Player", 0, 140 }, { "Role", 142, 56 }, { "Lvl", 200, 30 }, { "Que Me", 232, 64 }, { "Your vote", 300, 80 },
     }, function(r, m)
         r.cells[1]:SetText((m.leader and "|cffffd100*|r " or "") .. QM:ClassColor(m.class, QM:Short(m.name)))
-        r.cells[2]:SetText(m.leader and "|cffffd100Queuer|r" or m.role == "HEAL" and "|cff33ff99Heal|r"
+        r.cells[2]:SetText(m.leader and "|cffffd100Leader|r" or m.role == "HEAL" and "|cff33ff99Heal|r"
             or m.role == "DPS" and "|cffff6060DPS|r" or "|cff888888?|r")
         r.cells[3]:SetText(m.level and m.level > 0 and m.level or "?")
         r.cells[4]:SetText(m.addon and "|cff33ff99Yes|r" or "|cff888888No|r")
@@ -367,13 +367,18 @@ function QM:RefreshGroupTab()
     local g = self:QueMeGroup()
     local leader = g and g.leader
     local members = self:GroupMembers()
+    local how = (g and (g.queMe or self.hosting)) and "  ·  |cff33ff99formed with Que Me|r" or ""
     if not g then
-        ui.grpLead:SetText("|cff888888You're not in a Que Me group.|r")
+        ui.grpLead:SetText("|cff888888You're not in a group.|r")
         ui.grpListing:SetText("|cff888888Find a queuer, or be the queuer, and your group shows here.|r")
-    elseif self:IsMe(leader) then
-        ui.grpLead:SetText("You're the |cffffd100Queuer|r  ·  " .. self:GroupSize() .. " in group")
+    elseif self.hosting then
+        ui.grpLead:SetText("You're the |cffffd100Queuer|r  ·  " .. self:GroupSize() .. " in group" .. how)
+    elseif leader and self:IsMe(leader) then
+        ui.grpLead:SetText("You lead this group  ·  " .. self:GroupSize() .. " in group" .. how)
+    elseif leader then
+        ui.grpLead:SetText("In |cffffd100" .. self:Short(leader) .. "|r's group  ·  " .. self:GroupSize() .. " in group" .. how)
     else
-        ui.grpLead:SetText("In |cffffd100" .. self:Short(leader) .. "|r's group  ·  " .. self:GroupSize() .. " in group")
+        ui.grpLead:SetText("Your group  ·  " .. self:GroupSize() .. " in group" .. how)
     end
     ui.grpQueue:SetText("Queue: " .. self:QueueStatusText())
     if self.hosting then
@@ -385,11 +390,11 @@ function QM:RefreshGroupTab()
         end
         ui.grpListing:SetText(txt)
     elseif g then
-        ui.grpListing:SetText(self:IsMe(leader) and "|cff888888Not listed on Que Me.|r" or "")
+        ui.grpListing:SetText("")
     end
     ui.grpStop:SetShown(self.hosting and true or false)
     if #members > 0 then ui.grpRate:Enable() else ui.grpRate:Disable() end
-    ui.grpList:Fill(members, g and "Nobody else in your group yet." or "No Que Me group.")
+    ui.grpList:Fill(members, g and "Nobody else in your group yet." or "Not in a group.")
     ui.grpAsk:SetChecked(self.db.ratePrompt and true or false)
     ui.grpStatus:SetText("Votes can be changed for a week after you group.")
 end
@@ -904,7 +909,7 @@ local TABS = {
     { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and achievements." },
     { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Sign up as Healer or DPS and ask a queuer for a spot." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
-    { "group", "My Group", "Interface\\Icons\\Ability_Warrior_RallyingCry", "Your Que Me group, the queue, and rating your teammates." },
+    { "group", "My Group", "Interface\\Icons\\Ability_Warrior_RallyingCry", "Your group, the queue, and rating your teammates." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
     { "profile", "Profiles", "Interface\\Icons\\INV_Chest_Plate06", "Records, reputation and gear. Click any player in a list to open theirs." },
     { "options", "Options", "Interface\\Icons\\INV_Misc_Gear_01", "Settings, and how Que Me works." },

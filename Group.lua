@@ -36,54 +36,58 @@ local function unitInGroup(name)
     return false
 end
 
--- Who leads my Que Me group: me when I'm the queuer, or the queuer who picked me.
--- Nil when my group didn't come from Que Me.
-function QM:QueMeGroupLeader()
-    if not IsInGroup or not IsInGroup() then return nil end
-    if self.hosting then return self:MyName() end
+-- True when my group came from Que Me: I'm the queuer, or a queuer picked me.
+function QM:FormedWithQueMe()
+    if self.hosting then return true end
     for host, a in pairs(self.applied or {}) do
-        if (a.status == "accepted" or a.status == "joined") and unitInGroup(host) then return host end
+        if (a.status == "accepted" or a.status == "joined") and unitInGroup(host) then return true end
     end
-    local g = self.S and self.S.qmGroup
-    if g and g.leader and (self:IsMe(g.leader) or unitInGroup(g.leader)) then return g.leader end
-    return nil
+    return false
 end
+
+-- Keep a record of my group and everyone in it, whether or not it came from Que Me.
+-- Inside a battleground the raid is the whole team, so the record only changes outside one.
+function QM:UpdateGroup()
+    if not self.S or inPvP() then return end
+    if not IsInGroup or not IsInGroup() then
+        self.S.qmGroup = nil
+        return
+    end
+    local units = groupUnits()
+    if #units == 0 then return end   -- roster not loaded yet
+    local now = self:Now()
+    local g = self.S.qmGroup
+    local members, kept = {}, false
+    local leader = (UnitIsGroupLeader and UnitIsGroupLeader("player")) and self:MyName() or nil
+    for _, u in ipairs(units) do
+        local name = self:UnitFullName(u)
+        if name and name ~= "" and name ~= UNKNOWNOBJECT and not self:IsMe(name) then
+            local _, class = UnitClass(u)
+            local old = g and g.members[name] or {}
+            if g and g.members[name] then kept = true end
+            local pl = self.players and self.players[name]
+            members[name] = { class = class or old.class, level = UnitLevel(u) or old.level,
+                role = (pl and pl.role) or old.role, joined = old.joined or now }
+            if UnitIsGroupLeader and UnitIsGroupLeader(u) then leader = name end
+            self.S.groupedWith[name] = now
+        end
+    end
+    -- A group with none of the old faces is a new group.
+    if not g or not kept then
+        g = { t = now }
+        self.S.qmGroup = g
+    end
+    g.members = members
+    g.leader = leader
+    if self:FormedWithQueMe() then g.queMe = true end
+end
+QM.QueMeGroupLeader = function(self) local g = self.S and self.S.qmGroup; return g and g.leader end
 
 function QM:QueMeGroup()
     return self.S and self.S.qmGroup
 end
 
--- Keep a record of my Que Me group and everyone in it. Inside a battleground the
--- raid is the whole team, so the record only changes outside one.
-function QM:UpdateGroup()
-    if not self.S or inPvP() then return end
-    local leader = self:QueMeGroupLeader()
-    if not leader then
-        self.S.qmGroup = nil
-        return
-    end
-    local g = self.S.qmGroup
-    if not g or g.leader ~= leader then
-        g = { leader = leader, t = self:Now(), members = {} }
-        self.S.qmGroup = g
-    end
-    local now = self:Now()
-    local members = {}
-    for _, u in ipairs(groupUnits()) do
-        local name = self:UnitFullName(u)
-        if name and name ~= "" and name ~= UNKNOWNOBJECT and not self:IsMe(name) then
-            local _, class = UnitClass(u)
-            local old = g.members[name] or {}
-            local pl = self.players and self.players[name]
-            members[name] = { class = class or old.class, level = UnitLevel(u) or old.level,
-                role = (pl and pl.role) or old.role, joined = old.joined or now }
-            self.S.groupedWith[name] = now
-        end
-    end
-    g.members = members
-end
-
--- Teammates from my Que Me group, sorted with the queuer first.
+-- Teammates in my group, sorted with the leader first.
 function QM:GroupMembers()
     local g = self:QueMeGroup()
     local out = {}
@@ -195,6 +199,8 @@ events:SetScript("OnEvent", function(_, event)
         if not inPvP() then
             QM:LeftBG()
             QM:UpdateGroup()
+            -- The roster can arrive a moment after logging in or zoning.
+            C_Timer.After(5, function() QM:UpdateGroup(); QM:Changed() end)
         end
     else
         if inPvP() and GetBattlefieldWinner and GetBattlefieldWinner() ~= nil then QM:GroupBGEnded() end
@@ -207,6 +213,18 @@ function QM:InitGroup()
     if self.db.ratePrompt == nil then self.db.ratePrompt = true end
     self:PruneGroupedWith()
     self:UpdateGroup()
+    -- A /reload while queuing: pick up where you left off.
+    local at = self.db.hostingAt
+    if at and time() - at < 10 * 60 and C_Timer then
+        C_Timer.After(12, function()
+            if not QM.hosting and IsInGroup and IsInGroup() then
+                QM:StartHosting()
+                QM:Print("Picked your queue group back up after the reload.")
+            end
+        end)
+    else
+        self.db.hostingAt = nil
+    end
 end
 
 -- Queue state for the Group tab: text and whether a queue is active.
@@ -312,7 +330,7 @@ function QM:RefreshRatePrompt()
             shown = shown + 1
             r.member = m.name
             r.name:SetText(self:ClassColor(m.class, self:Short(m.name)))
-            r.tag:SetText(m.leader and "Queuer" or (m.role == "HEAL" and "Healer" or m.role == "DPS" and "DPS" or ""))
+            r.tag:SetText(m.leader and "Leader" or (m.role == "HEAL" and "Healer" or m.role == "DPS" and "DPS" or ""))
             local v = self:MyRating(m.name)
             r.up.sel:SetShown(v == 1); r.down.sel:SetShown(v == -1)
             r:Show()

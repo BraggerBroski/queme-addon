@@ -309,6 +309,7 @@ end
 function QM:StopHosting()
     if self.hosting then self:Broadcast("UNLIST", true) end
     self.hosting = false
+    self.db.hostingAt = nil
     self.unlistedFull = nil
     wipe(self.players)
     self:Changed()

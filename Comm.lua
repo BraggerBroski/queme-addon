@@ -105,6 +105,7 @@ end
 
 function QM:BroadcastListing(fromClick)
     if not self.hosting then return end
+    self.db.hostingAt = time()
     if self.HoldListingWhenFull and self:HoldListingWhenFull() then return end
     self:Broadcast(self:Encode("LIST", UnitFactionGroup("player"), self:Bracket(), self.db.hostBGs,
         self.db.hostMax, self:GroupSize(), self.db.hostTip or 0, self:Clean(self.db.hostNote, 60)), fromClick)

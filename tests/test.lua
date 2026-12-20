@@ -266,21 +266,24 @@ do
   E.UnitLevel = function(u) if party[u] then return party[u][3] end return baseLevel(u) end
   E.UnitInParty = function(n) for i = 1, size - 1 do if party["party" .. i][1]:match("^%S+") == n or party["party" .. i][1] == n then return true end end return false end
   E.UnitInRaid = function() return false end
+  E.UnitIsGroupLeader = function(u) return u == "player" end
   local function roster() for _, f in ipairs(G.frames) do if f.events.GROUP_ROSTER_UPDATE and f.scripts.OnEvent then f.scripts.OnEvent(f, "GROUP_ROSTER_UPDATE") end end end
   local function fire(ev) for _, f in ipairs(G.frames) do if f.events[ev] and f.scripts.OnEvent then f.scripts.OnEvent(f, ev) end end end
 
   assert(QG.db.ratePrompt == true, "rate prompt on by default")
   assert(QG:QueMeGroup() == nil and not QG:CanRate("Ann Lee"))
-  -- A group that didn't come from Que Me isn't tracked.
+  -- Any group shows, even one that didn't come from Que Me, and its members can be rated.
   size = 2; roster()
-  assert(QG:QueMeGroup() == nil, "plain group is not a Que Me group")
+  assert(QG:QueMeGroup() and not QG:QueMeGroup().queMe and QG:QueMeGroup().members["Ann Lee"], "plain group tracked")
+  assert(QG:CanRate("Ann Lee"))
   size = 1; roster()
+  assert(QG:QueMeGroup() == nil)
 
   QG.db.hostMax = 3
   QG:StartHosting()
   size = 2; roster()
   local g = QG:QueMeGroup()
-  assert(g and QG:IsMe(g.leader) and g.members["Ann Lee"] and g.members["Ann Lee"].class == "PRIEST", "queuer's group tracked")
+  assert(g and g.queMe and QG:IsMe(g.leader) and g.members["Ann Lee"] and g.members["Ann Lee"].class == "PRIEST", "queuer's group tracked")
   assert(QG:CanRate("Ann Lee"), "can rate a Que Me groupmate")
   assert(not QG.unlistedFull)
   local before = #G.prints
