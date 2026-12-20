@@ -1,5 +1,14 @@
 # Que Me
 
+## v0.4.0
+### New
+- **My Group tab.** Shows your Que Me group: who's in it (queuer first), their role, level and whether they use Que Me, plus your queue status (queued, waiting time, popped, in a battleground). Queuers also see whether they're listed on Que Me and in the Group Finder. Click a player to open their profile.
+- **Rate your group after each battleground.** When a battleground ends, a small window asks you to give each teammate a thumbs up or down once you're back outside. It goes on their Que Me reputation, and you can change your vote for a week. Turn it off on the My Group tab, or tick "Don't ask again for this group". `/qm rate` opens it any time, and `/qm group` opens the tab.
+- Everyone in a Que Me group can now rate each other, not just the queuer and the players they picked.
+
+### Changed
+- **Your listing comes down when the group fills.** Que Me players stop seeing your group once it's full, and it comes back on its own if a spot opens. If you're also listed in the Group Finder, Que Me reminds you to remove that listing (the game doesn't let addons do it).
+
 ## v0.3.9
 ### Changed
 - **Leaderboard overview.** Instead of a "Rank by" button, the Leaderboard opens on tiles for every board at once: Damage, Healing, Killing blows, Wins, Win rate and Honorable kills. Each tile shows this week's top 5 and your own place. Click a tile to see that whole board, and "All boards" to go back. The role, class, battleground and bracket filters apply to every tile.

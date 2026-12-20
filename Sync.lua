@@ -208,17 +208,18 @@ function QM:RequestProfile(name)
     self:StatsSend("PG", name)
 end
 
--- Queuers and Que Me players rate each other: you can rate a queuer who picked
--- you, and a queuer can rate the players they picked, for a week afterwards.
+-- Queuers and Que Me players rate each other: you can rate the queuer who picked
+-- you, the players you picked, and anyone in your Que Me group, for a week afterwards.
 function QM:CanRate(name)
     if not name or self:IsMe(name) then return false end
-    local t = math.max(self.S.pickedBy[name] or 0, self.S.picked[name] or 0)
+    local t = math.max(self.S.pickedBy[name] or 0, self.S.picked[name] or 0,
+        self.S.groupedWith and self.S.groupedWith[name] or 0)
     return t > 0 and self:Now() - t < 7 * 86400
 end
 
 function QM:Rate(queuer, v)
     if not self:CanRate(queuer) then
-        self:Print("You can rate players you queued with in the last week: the queuer who picked you, or the players you picked.")
+        self:Print("You can rate players you queued with in the last week: the queuer who picked you, the players you picked, or anyone in your Que Me group.")
         return
     end
     local me = self:MyName()

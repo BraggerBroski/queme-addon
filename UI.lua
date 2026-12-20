@@ -317,6 +317,84 @@ local function BuildHost(p)
 end
 
 ------------------------------------------------------------------------
+-- My Group tab
+------------------------------------------------------------------------
+local function BuildGroup(p)
+    local card = QM:Card(p, "Your group")
+    card:SetPoint("TOPLEFT", 10, -4); card:SetPoint("TOPRIGHT", -10, -4); card:SetHeight(92)
+    ui.grpLead = Label(card, "", "GameFontHighlight")
+    ui.grpLead:SetPoint("TOPLEFT", 12, -28)
+    ui.grpQueue = Label(card, "", "GameFontHighlightSmall")
+    ui.grpQueue:SetPoint("TOPLEFT", 12, -48)
+    ui.grpListing = Label(card, "", "GameFontHighlightSmall")
+    ui.grpListing:SetPoint("TOPLEFT", 12, -66)
+    ui.grpListing:SetWidth(440); ui.grpListing:SetWordWrap(false)
+
+    ui.grpRate = Button(card, "Rate my group", 140, 24)
+    ui.grpRate:SetPoint("TOPRIGHT", -12, -24)
+    ui.grpRate:SetScript("OnClick", function() QM:ShowRatePrompt() end)
+    Tooltip(ui.grpRate, "Rate my group", "Thumbs up or down for each teammate. It goes on their Que Me reputation. You can change your vote for a week.")
+    ui.grpStop = Button(card, "Stop queuing", 140, 22)
+    ui.grpStop:SetPoint("TOPRIGHT", ui.grpRate, "BOTTOMRIGHT", 0, -6)
+    ui.grpStop:SetScript("OnClick", function() QM:StopHosting() end)
+    Tooltip(ui.grpStop, "Stop queuing", "Takes your group off Que Me for good. Your group stays together.")
+
+    ui.grpList = List(p, -104, {
+        { "Player", 0, 140 }, { "Role", 142, 56 }, { "Lvl", 200, 30 }, { "Que Me", 232, 64 }, { "Your vote", 300, 80 },
+    }, function(r, m)
+        r.cells[1]:SetText((m.leader and "|cffffd100*|r " or "") .. QM:ClassColor(m.class, QM:Short(m.name)))
+        r.cells[2]:SetText(m.leader and "|cffffd100Queuer|r" or m.role == "HEAL" and "|cff33ff99Heal|r"
+            or m.role == "DPS" and "|cffff6060DPS|r" or "|cff888888?|r")
+        r.cells[3]:SetText(m.level and m.level > 0 and m.level or "?")
+        r.cells[4]:SetText(m.addon and "|cff33ff99Yes|r" or "|cff888888No|r")
+        local v = QM:MyRating(m.name)
+        r.cells[5]:SetText(v == 1 and "|cff33ff99Thumbs up|r" or v == -1 and "|cffff6060Thumbs down|r" or "|cff888888None yet|r")
+        if QM:CanRate(m.name) then
+            setButton(r.btn1, v == 1 and "|cff33ff99Up|r" or "Up", function() QM:Rate(m.name, 1); QM:Changed() end)
+            setButton(r.btn2, v == -1 and "|cffff6060Down|r" or "Down", function() QM:Rate(m.name, -1); QM:Changed() end)
+        else
+            setButton(r.btn1, nil); setButton(r.btn2, nil)
+        end
+    end)
+
+    ui.grpAsk = Check(p, "Ask me to rate my group after each battleground", function(on) QM.db.ratePrompt = on end)
+    ui.grpAsk:SetPoint("BOTTOMLEFT", 10, 10)
+    ui.grpStatus = Label(p, "", "GameFontDisableSmall")
+    ui.grpStatus:SetPoint("BOTTOMRIGHT", -12, 18)
+end
+
+function QM:RefreshGroupTab()
+    local g = self:QueMeGroup()
+    local leader = g and g.leader
+    local members = self:GroupMembers()
+    if not g then
+        ui.grpLead:SetText("|cff888888You're not in a Que Me group.|r")
+        ui.grpListing:SetText("|cff888888Find a queuer, or be the queuer, and your group shows here.|r")
+    elseif self:IsMe(leader) then
+        ui.grpLead:SetText("You're the |cffffd100Queuer|r  ·  " .. self:GroupSize() .. " in group")
+    else
+        ui.grpLead:SetText("In |cffffd100" .. self:Short(leader) .. "|r's group  ·  " .. self:GroupSize() .. " in group")
+    end
+    ui.grpQueue:SetText("Queue: " .. self:QueueStatusText())
+    if self.hosting then
+        local size = self:GroupSize() .. "/" .. (self.db.hostMax or 5)
+        local txt = self.unlistedFull and ("|cffffd100Full (" .. size .. "): your Que Me listing is down.|r")
+            or ("|cff33ff99Listed on Que Me (" .. size .. ").|r")
+        if self:IsListedInGroupFinder() then
+            txt = txt .. (self.unlistedFull and " |cffff6060Still in the Group Finder: remove it there.|r" or " Also in the Group Finder.")
+        end
+        ui.grpListing:SetText(txt)
+    elseif g then
+        ui.grpListing:SetText(self:IsMe(leader) and "|cff888888Not listed on Que Me.|r" or "")
+    end
+    ui.grpStop:SetShown(self.hosting and true or false)
+    if #members > 0 then ui.grpRate:Enable() else ui.grpRate:Disable() end
+    ui.grpList:Fill(members, g and "Nobody else in your group yet." or "No Que Me group.")
+    ui.grpAsk:SetChecked(self.db.ratePrompt and true or false)
+    ui.grpStatus:SetText("Votes can be changed for a week after you group.")
+end
+
+------------------------------------------------------------------------
 -- Leaderboard tab
 ------------------------------------------------------------------------
 local STATS = { "dmg", "heal", "kb", "hk", "w", "ratio", "g" }
@@ -533,7 +611,7 @@ local function BuildOptions(p)
         "Que Me: choose Healer or DPS and your battlegrounds, then Sign me up. Queuers see you, and you can ask any queuer for a spot. When you're picked you get an invite (accepted for you if the option above is on).\n\n" ..
         "Que Me users talk through a hidden channel, whispers and guild, so it works across layers. Group Finder and chat posts from people without the addon show up too; use Whisper/Invite for them.\n\n" ..
         "Leaderboard: after each battleground, Que Me players in it share the final scoreboard. A match counts once enough of them report the same one. Boards reset at the weekly reset.\n\n" ..
-        "Commands: /qm, /qm host, /qm find, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
+        "Commands: /qm, /qm host, /qm find, /qm group, /qm rate, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
 end
 
 ------------------------------------------------------------------------
@@ -826,6 +904,7 @@ local TABS = {
     { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and achievements." },
     { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Sign up as Healer or DPS and ask a queuer for a spot." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
+    { "group", "My Group", "Interface\\Icons\\Ability_Warrior_RallyingCry", "Your Que Me group, the queue, and rating your teammates." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
     { "profile", "Profiles", "Interface\\Icons\\INV_Chest_Plate06", "Records, reputation and gear. Click any player in a list to open theirs." },
     { "options", "Options", "Interface\\Icons\\INV_Misc_Gear_01", "Settings, and how Que Me works." },
@@ -976,6 +1055,7 @@ function QM:InitUI()
     BuildGeneral(ui.panels.general)
     BuildFind(ui.panels.find)
     BuildHost(ui.panels.host)
+    BuildGroup(ui.panels.group)
     BuildBoard(ui.panels.board)
     QM:BuildProfilePanel(ui.panels.profile)
     BuildOptions(ui.panels.options)
@@ -1000,6 +1080,11 @@ function QM:RefreshSidebar()
     ui.tabs.find.badge:SetText(picked > 0 and "|cff33ff99Picked!|r" or (n > 0 and ("|cffaaaaaa" .. n .. "|r") or ""))
     ui.tabs.host.badge:SetText(self.hosting and (asked > 0 and ("|cffffd100" .. asked .. " new|r")
         or ("|cff33ff99" .. self:GroupSize() .. "/" .. (self.db.hostMax or 5) .. "|r")) or "")
+
+    local g = self.QueMeGroup and self:QueMeGroup()
+    local gn = 0
+    if g then for _ in pairs(g.members) do gn = gn + 1 end end
+    ui.tabs.group.badge:SetText(g and ("|cff33ff99" .. (gn + 1) .. "|r") or "")
 
     local lines = {}
     if self.hosting then lines[#lines + 1] = "|cff33ff99*|r Queuing (" .. self:GroupSize() .. "/" .. (self.db.hostMax or 5) .. ")" end
@@ -1054,6 +1139,8 @@ function QM:RefreshUI()
             self.hosting and "Nobody signed up yet. Players who sign up or ask you show here."
             or "Press Start queuing to see who wants a queue.")
         ui.hostStatus:SetText(string.format("Group %d/%d  |  %s", self:GroupSize(), db.hostMax or 5, net))
+    elseif ui.tab == "group" then
+        self:RefreshGroupTab()
     elseif ui.tab == "board" then
         for _, b in ipairs(ui.boardBtns) do b:SetText(b.def[3](db.board[b.def[1]])) end
         local tiles = ui.boardView ~= "list"

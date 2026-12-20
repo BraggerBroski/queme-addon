@@ -298,6 +298,7 @@ end
 function QM:StartHosting()
     self.hosting = true
     self.groupCounted = nil
+    self.unlistedFull = nil
     self.seeking = false
     self:BroadcastListing(true)
     self:Print(string.format("You are now a Queuer for %s (%s), up to %d people, tip %s.",
@@ -308,6 +309,7 @@ end
 function QM:StopHosting()
     if self.hosting then self:Broadcast("UNLIST", true) end
     self.hosting = false
+    self.unlistedFull = nil
     wipe(self.players)
     self:Changed()
 end
@@ -394,6 +396,7 @@ function events:ADDON_LOADED(name)
         C_ChatInfo.RegisterAddonMessagePrefix(QM.PREFIX)
     end
     if QM.InitStats then QM:InitStats() end
+    if QM.InitGroup then QM:InitGroup() end
     if QM.InitSync then QM:InitSync() end
     if QM.InitGear then QM:InitGear() end
     if QM.InitComm then QM:InitComm() end
@@ -489,6 +492,10 @@ SlashCmdList.QUEME = function(msg)
             QM:NetworkStatus(), tostring(QM.hosting or false), tostring(QM.seeking or false), QM:CountListings()))
     elseif msg == "stats" then
         QM:PrintStatsStatus()
+    elseif msg == "group" then
+        QM:ShowUI("group")
+    elseif msg == "rate" then
+        QM:ShowRatePrompt()
     elseif msg == "board" or msg == "leaderboard" then
         QM:ShowUI("board")
     elseif msg:match("^profile") then
