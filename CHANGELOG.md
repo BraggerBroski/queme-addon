@@ -1,5 +1,10 @@
 # Que Me
 
+## v0.4.1
+### Fixed
+- **My Group showed "not in a Que Me group" while you were in one.** Right after logging in or a /reload, the game can report only your first name for a moment, and Que Me took that to mean you'd left your group. My Group now shows any party you're in, says when it was formed with Que Me, and lets you rate everyone in it.
+- **A /reload while queuing no longer drops your queue group.** If you were the queuer in the last 10 minutes and you're still in a group, Que Me picks the group back up.
+
 ## v0.4.0
 ### New
 - **My Group tab.** Shows your Que Me group: who's in it (queuer first), their role, level and whether they use Que Me, plus your queue status (queued, waiting time, popped, in a battleground). Queuers also see whether they're listed on Que Me and in the Group Finder. Click a player to open their profile.
