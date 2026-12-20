@@ -286,7 +286,7 @@ local function BuildHost(p)
             setButton(r.btn1, "Re-invite", function() QM:Invite(pl.name) end)
             setButton(r.btn2, "Remove", function() QM:DeclinePlayer(pl.name) end)
         elseif pl.source == "chat" or pl.source == "lfg" then
-            setButton(r.btn1, "Invite", function() pl.status = "invited"; QM:ConvertToRaidIfNeeded(); QM:Invite(pl.name); QM:Changed() end, not full)
+            setButton(r.btn1, "Invite", function() QM:InviteExternal(pl.name) end, not full)
             setButton(r.btn2, "Hide", function() QM.players[pl.name] = nil; QM:Changed() end)
         else
             setButton(r.btn1, full and "Full" or "Pick", function() QM:AcceptPlayer(pl.name) end, not full)
@@ -405,8 +405,16 @@ local function BuildBoard(p)
     ui.syncBtn:SetScript("OnClick", function() QM:RequestSync(); QM:BroadcastProfile(); QM:Print("Asked other Que Me users for this week's matches.") end)
     Tooltip(ui.syncBtn, "Sync now", "Asks other Que Me users on the realm for matches you missed. This also happens on its own after you log in.")
 
+    ui.shareBoardBtn = Button(p, "Share my rank", 120, 22)
+    ui.shareBoardBtn:SetPoint("LEFT", ui.syncBtn, "RIGHT", 6, 0)
+    ui.shareBoardBtn:SetScript("OnClick", function()
+        QM:ShowShare("Share my rank", QM:BoardShareText(boardOpt()))
+    end)
+    Tooltip(ui.shareBoardBtn, "Share my rank", "Post your place on this board, with the filters you picked, to guild, party or battleground chat. You see the message first.")
+
     ui.boardStatus = Label(p, "", "GameFontDisableSmall")
-    ui.boardStatus:SetPoint("BOTTOMRIGHT", -12, 18)
+    ui.boardStatus:SetPoint("BOTTOMRIGHT", -12, 12)
+    ui.boardStatus:SetWidth(QM.CONTENT_W - 350)
     ui.boardStatus:SetJustifyH("RIGHT")
 end
 
@@ -421,6 +429,7 @@ local function BuildOptions(p)
         { "scanGroupFinder", "Read Group Finder results for battleground posts" },
         { "allLanguages", "Make the Group Finder show listings in every language" },
         { "sound", "Play a sound when someone asks for a spot or picks me" },
+        { "shareLine", "Add a short \"Que Me (free addon on CurseForge)\" line to whispers and invites I send to players without Que Me" },
     }
     ui.optChecks = {}
     for i, o in ipairs(opts) do
@@ -470,7 +479,7 @@ local function BuildOptions(p)
         "Que Me: choose Healer or DPS and your battlegrounds, then Sign me up. Queuers see you, and you can ask any queuer for a spot. When you're picked you get an invite (accepted for you if the option above is on).\n\n" ..
         "Que Me users talk through a hidden channel, whispers and guild, so it works across layers. Group Finder and chat posts from people without the addon show up too; use Whisper/Invite for them.\n\n" ..
         "Leaderboard: after each battleground, Que Me players in it share the final scoreboard. A match counts once enough of them report the same one. Boards reset at the weekly reset.\n\n" ..
-        "Commands: /qm, /qm host, /qm find, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm minimap")
+        "Commands: /qm, /qm host, /qm find, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
 end
 
 ------------------------------------------------------------------------
@@ -478,6 +487,11 @@ end
 ------------------------------------------------------------------------
 -- Shown on the General tab. Keep the newest version first.
 local WHATS_NEW = {
+    { "0.3.5", {
+        "Share my rank on the Leaderboard, and Share award on your profile, post to guild, party or battleground chat. You see the message first.",
+        "Tell my guild button (and /qm guild) posts a short note about Que Me to guild chat.",
+        "Whispers and invites to players without Que Me get a short line saying they came from Que Me. Turn it off in Options.",
+    } },
     { "0.3.3", {
         "Queuers: List in Group Finder button on Be the Queuer. It gives you the steps and a short description to type, and shows when you're listed.",
     } },
@@ -564,12 +578,17 @@ local function BuildGeneral(p)
     ui.gStats:SetPoint("TOPLEFT", 12, -146)
     ui.gStats:SetWidth(RW - 24)
     ui.gStats:SetSpacing(4)
-    local prof = Button(st, "My profile", 110, 22)
+    local bw = math.floor((RW - 32) / 3)
+    local prof = Button(st, "My profile", bw, 22)
     prof:SetPoint("BOTTOMLEFT", 10, 10)
     prof:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
-    local board = Button(st, "Leaderboard", 110, 22)
+    local board = Button(st, "Leaderboard", bw, 22)
     board:SetPoint("LEFT", prof, "RIGHT", 6, 0)
     board:SetScript("OnClick", function() QM:ShowTab("board") end)
+    local guild = Button(st, "Tell my guild", bw, 22)
+    guild:SetPoint("LEFT", board, "RIGHT", 6, 0)
+    guild:SetScript("OnClick", function() QM:ShowShare("Tell my guild", QM.GUILD_TEXT, true) end)
+    Tooltip(guild, "Tell my guild", "Que Me works best when your guildmates have it too. Shows a short message about Que Me to post in guild chat. Same as /qm guild.")
 
     -- What's new
     local wn = QM:Card(p, "What's new")
@@ -966,6 +985,9 @@ function QM:RefreshUI()
                 or "No verified matches this week for these filters yet. Matches count once Que Me players in them agree.")
         end
         ui.boardList:Fill(rows, empty or "")
+        local me, mine = self:FullName(UnitName("player")), false
+        for _, a in ipairs(rows) do if a.name == me then mine = true; break end end
+        if mine then ui.shareBoardBtn:Enable() else ui.shareBoardBtn:Disable() end
         local ws = self:WeekStart()
         ui.boardStatus:SetText(string.format("Resets in %s  |  %d verified matches this week  |  %s",
             self:Duration(ws + 7 * 86400 - self:Now()), self:VerifiedThisWeek(), self:NetworkStatus()))

@@ -28,10 +28,16 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 - The **Profiles** tab (click any player in a list, the tooltip line's right-click menu entry, or `/qm profile`) shows per-battleground stats, queuer reputation, weekly awards and **gear**.
 - Gear: Que Me users share what they're wearing automatically. Players without the addon can be inspected when they're close by (target or group with them, then Inspect). Hiding your profile hides your gear too.
 - **Hide my profile** takes you off the board; unhiding starts your board stats from zero.
+- **Share my rank** (Leaderboard) and **Share award** (your profile) post your place or your latest award to guild, party or battleground chat. You see the exact message first.
 - Leaderboard data needs addon messages in the hidden channel; in "text mode" it falls back to guild only.
 
+## Sharing
+- Que Me never posts to chat on its own. Every message comes from a button you press or a command you type.
+- **Tell my guild** (General tab) or `/qm guild` posts a short note about Que Me to guild chat. Que Me works best when the people around you have it too.
+- Whispers and invites to players without Que Me carry a short "Que Me (free addon on CurseForge)" line, so they know where the invite came from. Turn it off in Options.
+
 ## Commands
-`/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm minimap`
+`/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm guild` · `/qm minimap`
 
 ## Tests
 `lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. It stubs the game API, so it is not a substitute for testing in game.

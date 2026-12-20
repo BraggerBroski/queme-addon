@@ -64,7 +64,11 @@ local function newClient(name, realm, level, class)
       return true
     end,
   }
-  env.SendChatMessage = function() end
+  c.sent = {}
+  env.SendChatMessage = function(msg, chatType, _, target)
+    assert(#msg <= 255, "chat message too long: " .. #msg)
+    table.insert(c.sent, { msg = msg, chatType = chatType, target = target })
+  end
   env.GetInstanceInfo = function() return c.instName, c.instType, 0, "", 0, 0, false, c.instID end
   env.GetBattlefieldWinner = function() return c.winner end
   env.GetNumBattlefieldScores = function() return c.score and #c.score or 0 end
@@ -74,7 +78,7 @@ local function newClient(name, realm, level, class)
   env.GetInventoryItemLink = function(unit, slot) if unit == "player" and c.gear then return c.gear[slot] end end
   env.QueMeDB = nil
   local ns = {}
-  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Style.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Profile.lua", "Scanner.lua" }) do
+  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Style.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Profile.lua", "Scanner.lua", "Share.lua" }) do
     local chunk = assert(loadfile(ROOT .. "/" .. file))
     setfenv(chunk, env)
     chunk("QueMe", ns)

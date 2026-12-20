@@ -65,6 +65,7 @@ Type `/qm` or click the minimap button. Left-click opens the window, and right-c
 | `/qm profile [name]` | Profile of your target or a player |
 | `/qm stats` | Matches recorded this week and when the week resets |
 | `/qm scan` | Read the Group Finder now |
+| `/qm guild` | Post a short note about Que Me to guild chat |
 | `/qm minimap` | Show or hide the minimap button |
 
 ## Good to know

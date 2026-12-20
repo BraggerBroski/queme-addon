@@ -1,5 +1,15 @@
 # Que Me
 
+## v0.3.5
+### New
+- **Share my rank** on the Leaderboard: posts your place on the board you're looking at, like "#1 in healing this week (900k): Healers, Alterac Valley, level 60", to guild, party or battleground chat.
+- **Share award** on your profile: posts your latest weekly award, like "Top Healer for the week of Dec 16, level 50-59".
+- **Tell my guild** on the General tab, and `/qm guild`: posts a short note to guild chat about what Que Me does. Que Me works best when your guildmates have it too.
+- Whispers to queuers without Que Me, and invites to players found in chat or the Group Finder, now carry a short "Que Me (free addon on CurseForge)" line. An invite comes with a one-line whisper saying which battlegrounds you're queuing. Turn it off in Options; with it off, invites go out on their own as before.
+
+### Good to know
+- Que Me never posts to chat on its own. Share windows show the exact message first, and nothing is sent until you pick guild, party or battleground.
+
 ## v0.3.4
 ### Fixed
 - **List in Group Finder** no longer asks you to paste: the game blocks pasting into the Group Finder description. It now shows a short line to type instead (like "Que Me queuer: AB, need 3, tip 5g"). The description is optional, and Que Me users see your listing either way.

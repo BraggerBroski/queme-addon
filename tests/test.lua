@@ -155,6 +155,47 @@ print("LFG post:", post, #post)
 assert(#post <= 255, "Group Finder text too long")
 assert(B.QM:DetectIntent(post:lower()) == "queuer", "LFG post should read as a queuer offer")
 
+-- Sharing: nothing goes to chat unless the player asks.
+for _, c in ipairs({ A, B, C }) do assert(#c.sent == 0, c.name .. " posted to chat on its own") end
+local QS = A.QM
+assert(QS.db.shareLine == true, "Get Que Me line should be on by default")
+local w = QS:WithGetLine("Hi! Can you queue me for Arathi Basin?")
+assert(w:find("Que Me (free addon on CurseForge)", 1, true), w)
+assert(QS:WithGetLine(string.rep("x", 240)) == string.rep("x", 240), "line is dropped when the whisper would be too long")
+QS.db.shareLine = false
+assert(QS:WithGetLine("hi") == "hi")
+assert(QS:InviteWhisperText() == nil)
+QS.players["Zed-Realm"] = { name = "Zed-Realm", source = "chat", status = "chat", time = 0 }
+QS:InviteExternal("Zed-Realm")
+assert(#A.sent == 0, "no whisper with the invite when the line is off")
+QS.db.shareLine = true
+QS:InviteExternal("Zed-Realm")
+assert(#A.sent == 1 and A.sent[1].chatType == "WHISPER" and A.sent[1].target == "Zed-Realm", "invite whisper")
+print("invite whisper:", A.sent[1].msg)
+assert(QS.players["Zed-Realm"].status == "invited")
+for _, c in ipairs({ A, B }) do
+  c.instType, c.instID, c.instName = "pvp", 30, "Alterac Valley"
+  c.score = scoreboard(40); c.winner = 0; c.QM.capturedThisBG = nil
+end
+A.QM:CaptureScoreboard(); B.QM:CaptureScoreboard()
+H.advance(120)
+local share = QS:BoardShareText({ stat = "heal", bracket = 60, role = "HEAL", class = "ALL", bg = "AV" })
+print("board share:", share)
+assert(share and share:find("^#1 in healing this week") and share:find("Alterac Valley", 1, true) and #share <= 255, tostring(share))
+assert(B.QM:BoardShareText({ stat = "heal", bracket = 60, role = "HEAL" }) == nil, "Bob is not on the healer board")
+local award = QS:AwardShareText({ a = "HEAL", wk = H.now() - 7 * 86400, br = 50 })
+print("award share:", award)
+assert(award:find("^Top Healer for the week of") and award:find("level 50%-59"))
+assert(#QS.GUILD_TEXT <= 255, "guild text too long")
+assert(not QS:TellGuild() and #A.sent == 1, "no guild post without a guild")
+A.env.IsInGuild = function() return true end
+assert(QS:TellGuild() and A.sent[2].chatType == "GUILD" and A.sent[2].msg == QS.GUILD_TEXT)
+A.env.SlashCmdList.QUEME("guild")
+assert(#A.sent == 3 and A.sent[3].chatType == "GUILD", "/qm guild")
+local chans = QS:ShareChannels(true)
+assert(#chans == 1 and chans[1][1] == "GUILD")
+print("share ok")
+
 A.QM:PrintStatsStatus()
 for _, p in ipairs(A.prints) do print("A>", p) end
 print("ALL TESTS PASSED")
