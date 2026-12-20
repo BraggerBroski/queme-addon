@@ -362,6 +362,15 @@ function QM:BuildProfilePanel(p)
 
     pf.up = button(p, "Thumbs up", 100); pf.up:SetPoint("BOTTOMLEFT", RX, 4)
     pf.down = button(p, "Thumbs down", 100); pf.down:SetPoint("LEFT", pf.up, "RIGHT", 6, 0)
+    pf.share = button(p, "Share award", 110); pf.share:SetPoint("BOTTOMLEFT", RX, 4)
+    pf.share:SetScript("OnClick", function() QM:ShowShare("Share award", QM:AwardShareText(QM:MyLatestAward())) end)
+    pf.share:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText("Share award")
+        GameTooltip:AddLine("Post your latest weekly award to guild, party or battleground chat. You see the message first.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    pf.share:SetScript("OnLeave", function() GameTooltip:Hide() end)
     pf.up:SetScript("OnClick", function() QM:Rate(pf.current, 1); QM:RefreshProfile() end)
     pf.down:SetScript("OnClick", function() QM:Rate(pf.current, -1); QM:RefreshProfile() end)
 end
@@ -435,7 +444,7 @@ function QM:RefreshProfile()
     if hiddenFromMe then
         pf.hidden:Show()
         pf.hidden:SetText("This player has hidden their Que Me profile, so their stats and gear aren't shown and they're not on the leaderboard.")
-        pf.up:Hide(); pf.down:Hide()
+        pf.up:Hide(); pf.down:Hide(); pf.share:Hide()
         return
     end
     pf.hidden:SetShown(isMe and P.hidden and true or false)
@@ -499,6 +508,8 @@ function QM:RefreshProfile()
         aw[#aw + 1] = string.format("|cffffd100%s|r  ·  week of %s  ·  bracket %s", self.AWARD_TEXT[a.a] or a.a, weekText(a.wk), self:BracketText(a.br))
     end
     pf.awards:SetText(#aw > 0 and table.concat(aw, "\n") or "|cffaaaaaaNo awards yet. Top Healer, Most Killing Blows and Best Win Rate are given each week.|r")
+
+    pf.share:SetShown(isMe and not P.hidden and #P.awards > 0)
 
     local canRate = not isMe and self:CanRate(P.name)
     pf.up:SetShown(canRate); pf.down:SetShown(canRate)

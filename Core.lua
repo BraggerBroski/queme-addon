@@ -38,6 +38,7 @@ local defaults = {
     scanGroupFinder = true,
     allLanguages = true,
     sound = true,
+    shareLine = true,           -- "Sent with Que Me" line on whispers to players without the addon
     minimap = { angle = 200, hide = false },
     hideProfile = false,
     minWitnesses = 2,           -- Que Me players who must report the same scoreboard
@@ -318,7 +319,7 @@ function QM:Apply(entry)
             entry.bgs and entry.bgs ~= 0 and self:BGText(entry.bgs) or "BGs", UnitLevel("player"),
             self.db.role == "HEAL" and "healer" or "DPS", (UnitClass("player")),
             entry.tip and entry.tip > 0 and (" Happy to tip " .. entry.tip .. "g.") or "")
-        SendChatMessage(msg, "WHISPER", nil, self:Target(entry.name))
+        SendChatMessage(self:WithGetLine(msg), "WHISPER", nil, self:Target(entry.name))
         self.applied[entry.name] = { time = time(), status = "whispered" }
     end
     self:Changed()
@@ -471,6 +472,8 @@ SlashCmdList.QUEME = function(msg)
             name = QM:MyName()
         end
         QM:ShowProfile(name)
+    elseif msg == "guild" then
+        QM:TellGuild()
     elseif msg == "minimap" then
         QM.db.minimap.hide = not QM.db.minimap.hide
         if QM.UpdateMinimapButton then QM:UpdateMinimapButton() end

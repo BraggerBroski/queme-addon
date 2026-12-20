@@ -16,4 +16,5 @@ Sync.lua
 Gear.lua
 Profile.lua
 Scanner.lua
+Share.lua
 UI.lua
