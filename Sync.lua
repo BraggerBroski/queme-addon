@@ -185,16 +185,16 @@ function QM:BroadcastProfile()
     self:StatsSend(profileMsg())
 end
 
--- Gear goes out as "E~time~part~total~items" (see Gear.lua for the item format).
+-- Gear goes out as "E~time~part~total~items~race~sex" (see Gear.lua for the item format).
 local function gearMsgs()
     if QM.db.hideProfile or not QM.CaptureMyGear then return {} end
     QM:CaptureMyGear()
     local g = QM:GetGear(UnitName("player"))
     if not g then return {} end
     local ts = b36(g.t or QM:Now())
-    local chunks = QM:GearChunks(g.items, MAX_LEN - 12 - #ts)
+    local chunks = QM:GearChunks(g.items, MAX_LEN - 20 - #ts)
     local out = {}
-    for i, body in ipairs(chunks) do out[i] = enc("E", ts, i, #chunks, body) end
+    for i, body in ipairs(chunks) do out[i] = enc("E", ts, i, #chunks, body, g.race or 0, g.sex or 0) end
     return out
 end
 
@@ -449,7 +449,7 @@ end
 
 function H.E(sender, t)
     if not QM.ReceiveGear then return end
-    QM:ReceiveGear(sender, n36(t[2]), tonumber(t[3]) or 0, tonumber(t[4]) or 0, t[5])
+    QM:ReceiveGear(sender, n36(t[2]), tonumber(t[3]) or 0, tonumber(t[4]) or 0, t[5], tonumber(t[6]), tonumber(t[7]))
 end
 
 function H.V(sender, t)

@@ -119,6 +119,7 @@ local bg = B.QM:GetGear("Alice-Realm")
 assert(bg and bg.src == "addon", "B did not get Alice's gear")
 assert(bg.items[5] == "16923:1891:0" and bg.items[16] == "18608:0:0" and bg.items[11] == "15210:0:1024" and bg.items[1] == "16921:0:0")
 assert(not bg.parts, "gear set should be complete")
+assert(bg.race == 3 and bg.sex == 2, "race and sex should travel with gear")
 -- A full set goes out in more than one message and still arrives whole.
 A.gear = {}
 for _, slot in ipairs(A.QM.GEAR_SLOTS) do A.gear[slot] = "|Hitem:" .. (990000 + slot) .. ":" .. (2500 + slot) .. ":0:0:0:0:-" .. (1900 + slot) .. ":0|h" end

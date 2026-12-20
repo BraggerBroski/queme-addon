@@ -1,5 +1,13 @@
 # Que Me
 
+## v0.3.1
+New look, a General tab, and your character on profiles.
+
+### New
+- **General tab** (opens first): quick options (role, sign up, auto-accept, sound, minimap, hide profile), your week at a glance (games, win rate, item level, damage, healing, killing blows, leaderboard rank) and what's new.
+- **Character model on profiles**: the player is shown wearing their gear between the gear columns. Drag to rotate, scroll to zoom. Players close by are shown exactly as they look; others are drawn from the gear their Que Me shares.
+- **New look**: dark panels, bronze borders, gold headings and a gold title plate. Profile sections are now cards.
+
 ## v0.3.0
 New look, and gear on profiles.
 

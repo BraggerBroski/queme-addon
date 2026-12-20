@@ -155,6 +155,14 @@ function QM:ReadUnitGear(unit)
     return items
 end
 
+-- Race id and sex (2 male, 3 female) for drawing the character model.
+function QM:UnitLook(unit)
+    local race, sex
+    if UnitRace then race = select(3, UnitRace(unit)) end
+    if UnitSex then sex = UnitSex(unit) end
+    return tonumber(race), tonumber(sex)
+end
+
 local function sameItems(a, b)
     if not a or not b then return false end
     for k, v in pairs(a) do if b[k] ~= v then return false end end
@@ -168,14 +176,15 @@ function QM:CaptureMyGear()
     self.S.gear = self.S.gear or {}
     local me = self:FullName(UnitName("player"))
     local items = self:ReadUnitGear("player")
+    local race, sex = self:UnitLook("player")
     local old = self.S.gear[me]
-    if old and sameItems(old.items, items) then return false end
-    self.S.gear[me] = { t = self:Now(), src = "self", items = items }
+    if old and sameItems(old.items, items) then old.race, old.sex = race, sex; return false end
+    self.S.gear[me] = { t = self:Now(), src = "self", items = items, race = race, sex = sex }
     return true
 end
 
 -- Gear received from another Que Me user. Parts of one set share a timestamp.
-function QM:ReceiveGear(sender, ts, part, total, body)
+function QM:ReceiveGear(sender, ts, part, total, body, race, sex)
     if not self.S then return end
     self.S.gear = self.S.gear or {}
     if ts <= 0 or part < 1 or total < 1 or part > total or total > 4 then return end
@@ -186,6 +195,8 @@ function QM:ReceiveGear(sender, ts, part, total, body)
         cur = { t = ts, src = "addon", items = {}, parts = {} }
         self.S.gear[sender] = cur
     end
+    if race and race > 0 then cur.race = race end
+    if sex and sex > 0 then cur.sex = sex end
     cur.parts = cur.parts or {}
     cur.parts[part] = true
     cur.total = total
@@ -225,7 +236,7 @@ end
 ------------------------------------------------------------------------
 -- Inspecting players close by (works for players without the addon)
 ------------------------------------------------------------------------
-local function unitForName(name)
+function QM:UnitForName(name)
     local short = QM:Short(name)
     local units = { "target", "mouseover", "focus" }
     for i = 1, 4 do units[#units + 1] = "party" .. i end
@@ -244,7 +255,7 @@ end
 function QM:InspectGear(name)
     if not NotifyInspect then return "Inspecting isn't available." end
     if self:IsMe(name) then self:CaptureMyGear(); self:Changed(); return nil end
-    local unit = unitForName(name)
+    local unit = self:UnitForName(name)
     if not unit then return "Target them, or group with them, to inspect their gear." end
     if InCombatLockdown and InCombatLockdown() then return "Can't inspect in combat." end
     if CanInspect and not CanInspect(unit) then return "Can't inspect " .. self:Short(name) .. " right now." end
@@ -261,7 +272,8 @@ local function finishInspect()
     local items = QM:ReadUnitGear(p.unit)
     if next(items) then
         QM.S.gear = QM.S.gear or {}
-        QM.S.gear[p.name] = { t = QM:Now(), src = "inspect", items = items }
+        local race, sex = QM:UnitLook(p.unit)
+        QM.S.gear[p.name] = { t = QM:Now(), src = "inspect", items = items, race = race, sex = sex }
     end
     QM.inspecting = nil
     if ClearInspectPlayer and not (InspectFrame and InspectFrame:IsShown()) then ClearInspectPlayer() end

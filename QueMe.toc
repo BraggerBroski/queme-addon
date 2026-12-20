@@ -9,6 +9,7 @@
 
 Keywords.lua
 Core.lua
+Style.lua
 Comm.lua
 Stats.lua
 Sync.lua

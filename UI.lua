@@ -5,8 +5,8 @@ local band, bor, bxor = bit.band, bit.bor, bit.bxor
 
 local ROWS = 11
 local ROW_H = 26
-local W, H = 830, 560
-QM.CONTENT_W = W - 196   -- width of the panel beside the sidebar
+local W, H = 850, 580
+QM.CONTENT_W = W - 208   -- width of the panel beside the sidebar
 
 local ui = {}
 QM.ui = ui
@@ -87,7 +87,7 @@ local function List(parent, y, columns, fill)
     if box.SetBackdrop then
         box:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
             tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-        box:SetBackdropColor(0, 0, 0, 0.5)
+        QM:StyleCard(box, 0.8)
     end
     local header = CreateFrame("Frame", nil, box)
     header:SetPoint("TOPLEFT", 6, -4); header:SetPoint("TOPRIGHT", -6, -4); header:SetHeight(16)
@@ -469,6 +469,153 @@ local function BuildOptions(p)
 end
 
 ------------------------------------------------------------------------
+-- General tab: quick options, my stats, what's new
+------------------------------------------------------------------------
+-- Shown on the General tab. Keep the newest version first.
+local WHATS_NEW = {
+    { "0.3.1", {
+        "New General tab with quick options, your stats and this list.",
+        "Profiles show your character in their gear. Drag to rotate, scroll to zoom.",
+        "New look: dark panels, bronze borders and gold headings.",
+    } },
+    { "0.3.0", {
+        "Tabs down the left side instead of buttons along the top.",
+        "Profiles tab with everyone's gear and average item level.",
+        "Click any player in a list to open their profile.",
+    } },
+}
+
+local function Tile(parent, x, y, w, labelText)
+    local t = CreateFrame("Frame", nil, parent, QM.BACKDROP_TEMPLATE)
+    QM:StyleCard(t, 0.9)
+    t:SetSize(w, 50)
+    t:SetPoint("TOPLEFT", x, y)
+    t.label = t:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    t.label:SetPoint("TOPLEFT", 9, -8)
+    t.label:SetText(labelText:upper())
+    t.value = t:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    t.value:SetPoint("TOPLEFT", 9, -24)
+    return t
+end
+
+local function BuildGeneral(p)
+    local CW = QM.CONTENT_W
+    local LW = 300
+    local RW = CW - LW - 8
+
+    -- Quick options
+    local q = QM:Card(p, "Quick options")
+    q:SetPoint("TOPLEFT", 0, 0); q:SetSize(LW, 256)
+    local rl = Label(q, "I play:", "GameFontHighlightSmall")
+    rl:SetPoint("TOPLEFT", 12, -34)
+    ui.gHeal = Check(q, "|cff33ff99Healer|r", function() QM.db.role = "HEAL"; if QM.seeking then QM:BroadcastSeek(false) end; QM:ProfileChanged(); QM:Changed() end)
+    ui.gHeal:SetPoint("TOPLEFT", 60, -28)
+    ui.gDps = Check(q, "|cffff6060DPS|r", function() QM.db.role = "DPS"; if QM.seeking then QM:BroadcastSeek(false) end; QM:ProfileChanged(); QM:Changed() end)
+    ui.gDps:SetPoint("LEFT", ui.gHeal, "RIGHT", 60, 0)
+
+    ui.gSeek = Button(q, "Sign me up", 132, 24)
+    ui.gSeek:SetPoint("TOPLEFT", 12, -60)
+    ui.gSeek:SetScript("OnClick", function() if QM.seeking then QM:StopSeeking() else QM:StartSeeking() end end)
+    Tooltip(ui.gSeek, "Sign up as Que Me", "Uses the battlegrounds picked on the Find a Queuer tab.")
+    local host = Button(q, "Be the Queuer", 132, 24)
+    host:SetPoint("LEFT", ui.gSeek, "RIGHT", 8, 0)
+    host:SetScript("OnClick", function() QM:ShowTab("host") end)
+
+    local quick = {
+        { "autoAccept", "Accept the invite when a queuer picks me" },
+        { "sound", "Sound when someone asks or picks me" },
+        { "showAllBrackets", "Show queuers from every bracket" },
+        { "scanChat", "Read public chat for queue posts" },
+    }
+    ui.gChecks = {}
+    for i, o in ipairs(quick) do
+        local c = Check(q, o[2], function(on) QM.db[o[1]] = on; QM:Changed() end)
+        c:SetPoint("TOPLEFT", 10, -94 - (i - 1) * 24)
+        c.key = o[1]
+        ui.gChecks[i] = c
+    end
+    ui.gMinimap = Check(q, "Show minimap button", function(on) QM.db.minimap.hide = not on; QM:UpdateMinimapButton() end)
+    ui.gMinimap:SetPoint("TOPLEFT", 10, -94 - #quick * 24)
+    ui.gHide = Check(q, "Hide my profile", function(on) QM:SetProfileHidden(on) end)
+    ui.gHide:SetPoint("TOPLEFT", 10, -94 - (#quick + 1) * 24)
+    Tooltip(ui.gHide, "Hide my profile", "Takes you off the leaderboard and hides your stats and gear. Unhiding starts your leaderboard stats from zero.")
+
+    -- My stats
+    local st = QM:Card(p, "Your week")
+    st:SetPoint("TOPLEFT", LW + 8, 0); st:SetSize(RW, 256)
+    local tw = math.floor((RW - 28) / 3)
+    ui.gTiles = {
+        games = Tile(st, 10, -30, tw, "Games"),
+        win = Tile(st, 14 + tw, -30, tw, "Win rate"),
+        ilvl = Tile(st, 18 + 2 * tw, -30, tw, "Item level"),
+        dmg = Tile(st, 10, -86, tw, "Damage"),
+        heal = Tile(st, 14 + tw, -86, tw, "Healing"),
+        kb = Tile(st, 18 + 2 * tw, -86, tw, "Killing blows"),
+    }
+    ui.gStats = Label(st, "", "GameFontHighlightSmall")
+    ui.gStats:SetPoint("TOPLEFT", 12, -146)
+    ui.gStats:SetWidth(RW - 24)
+    ui.gStats:SetSpacing(4)
+    local prof = Button(st, "My profile", 110, 22)
+    prof:SetPoint("BOTTOMLEFT", 10, 10)
+    prof:SetScript("OnClick", function() QM:ShowProfile(UnitName("player")) end)
+    local board = Button(st, "Leaderboard", 110, 22)
+    board:SetPoint("LEFT", prof, "RIGHT", 6, 0)
+    board:SetScript("OnClick", function() QM:ShowTab("board") end)
+
+    -- What's new
+    local wn = QM:Card(p, "What's new")
+    wn:SetPoint("TOPLEFT", 0, -264); wn:SetPoint("BOTTOMRIGHT", 0, 0)
+    local lines = {}
+    for _, v in ipairs(WHATS_NEW) do
+        lines[#lines + 1] = "|cffffd100v" .. v[1] .. "|r"
+        for _, t in ipairs(v[2]) do lines[#lines + 1] = "  |cffc8954a-|r " .. t end
+        lines[#lines + 1] = " "
+    end
+    local txt = Label(wn, table.concat(lines, "\n"), "GameFontHighlightSmall")
+    txt:SetPoint("TOPLEFT", 12, -30)
+    txt:SetWidth(CW - 24)
+    txt:SetSpacing(3)
+    local more = Label(wn, "Full notes are on the addon's CurseForge page.", "GameFontDisableSmall")
+    more:SetPoint("BOTTOMLEFT", 12, 10)
+end
+
+function QM:RefreshGeneral()
+    local db = self.db
+    ui.gHeal:SetChecked(db.role == "HEAL")
+    ui.gDps:SetChecked(db.role ~= "HEAL")
+    ui.gSeek:SetText(self.seeking and "Stop (signed up)" or "Sign me up")
+    for _, c in ipairs(ui.gChecks) do c:SetChecked(db[c.key] and true or false) end
+    ui.gMinimap:SetChecked(not db.minimap.hide)
+    ui.gHide:SetChecked(db.hideProfile and true or false)
+
+    local me = self:FullName(UnitName("player"))
+    local wk = self:WeeklyTotals()[me]
+    local T = ui.gTiles
+    T.games.value:SetText(wk and (wk.g .. "  |cff888888" .. wk.w .. "-" .. (wk.g - wk.w) .. "|r") or "0")
+    T.win.value:SetText(wk and self:Pct(wk.w, wk.g) or "-")
+    T.dmg.value:SetText(wk and self:Num(wk.dmg) or "-")
+    T.heal.value:SetText(wk and self:Num(wk.heal) or "-")
+    T.kb.value:SetText(wk and tostring(wk.kb) or "-")
+    local avg = self.GearAverage and self:GearAverage(self:GetGear(me))
+    T.ilvl.value:SetText(avg and string.format("%.1f", avg) or "-")
+
+    local lines = {}
+    local br = self:Bracket()
+    local rows = self:BoardRows({ stat = "w", bracket = br })
+    for _, a in ipairs(rows) do
+        if a.name == me then
+            lines[#lines + 1] = string.format("Leaderboard: |cffffd100#%d|r of %d by wins in bracket %s", a.rank, #rows, self:BracketText(br))
+        end
+    end
+    if #lines == 0 then lines[1] = "Not on this week's leaderboard yet. Play a battleground with another Que Me user." end
+    local ws = self:WeekStart()
+    lines[#lines + 1] = string.format("Verified matches this week: %d  ·  Resets in %s", self:VerifiedThisWeek(), self:Duration(ws + 7 * 86400 - self:Now()))
+    lines[#lines + 1] = string.format("Queuers listed right now: %d  ·  Network: %s", self:CountListings(), self:NetworkStatus())
+    ui.gStats:SetText(table.concat(lines, "\n"))
+end
+
+------------------------------------------------------------------------
 -- Main frame
 ------------------------------------------------------------------------
 local function sortedListings()
@@ -508,6 +655,7 @@ end
 
 -- Sidebar tabs: key, label, icon, one-line description shown above the panel.
 local TABS = {
+    { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and what's new." },
     { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Sign up as Healer or DPS and ask a queuer for a spot." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's battleground stats from Que Me matches." },
@@ -517,7 +665,7 @@ local TABS = {
 QM.TABS = TABS
 
 function QM:ShowTab(name)
-    if not ui.panels[name] then name = "find" end
+    if not ui.panels[name] then name = "general" end
     ui.tab = name
     for key, panel in pairs(ui.panels) do panel:SetShown(key == name) end
     for key, b in pairs(ui.tabs) do b:SetTabSelected(key == name) end
@@ -537,9 +685,9 @@ local function TabButton(parent, def, index)
 
     b.sel = b:CreateTexture(nil, "BACKGROUND")
     b.sel:SetAllPoints()
-    b.sel:SetColorTexture(1, 0.82, 0, 0.16)
+    b.sel:SetColorTexture(0.85, 0.6, 0.15, 0.22)
     b.bar = b:CreateTexture(nil, "ARTWORK")
-    b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT"); b.bar:SetWidth(3)
+    b.bar:SetPoint("TOPLEFT"); b.bar:SetPoint("BOTTOMLEFT"); b.bar:SetWidth(4)
     b.bar:SetColorTexture(1, 0.82, 0, 0.9)
     local line = b:CreateTexture(nil, "BACKGROUND")
     line:SetPoint("BOTTOMLEFT", 8, -1); line:SetPoint("BOTTOMRIGHT", -8, -1); line:SetHeight(1)
@@ -572,7 +720,7 @@ local function TabButton(parent, def, index)
 end
 
 function QM:InitUI()
-    local f = CreateFrame("Frame", "QueMeFrame", UIParent, "BasicFrameTemplateWithInset")
+    local f = CreateFrame("Frame", "QueMeFrame", UIParent, QM.BACKDROP_TEMPLATE)
     f:SetSize(W, H)
     f:SetPoint("CENTER")
     f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
@@ -582,22 +730,27 @@ function QM:InitUI()
     f:SetFrameStrata("DIALOG")
     f:Hide()
     tinsert(UISpecialFrames, "QueMeFrame")
-    local title = f.TitleText or f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    title:SetText("Que Me  |cff888888" .. (QM.version == "dev build" and QM.version or ("v" .. QM.version)) .. "|r")
-    if not f.TitleText then title:SetPoint("TOP", 0, -5) end
+    QM:StyleWindow(f)
+    QM:TitlePlate(f, "Que Me")
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -6, -6)
+    local ver = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    ver:SetPoint("RIGHT", close, "LEFT", -4, 0)
+    ver:SetText(QM.version == "dev build" and QM.version or ("v" .. QM.version))
     ui.frame = f
 
     -- Sidebar
     local side = CreateFrame("Frame", nil, f)
-    side:SetPoint("TOPLEFT", 6, -26)
-    side:SetPoint("BOTTOMLEFT", 6, 6)
+    side:SetPoint("TOPLEFT", 12, -30)
+    side:SetPoint("BOTTOMLEFT", 12, 12)
     side:SetWidth(SIDE_W)
     local sbg = side:CreateTexture(nil, "BACKGROUND")
     sbg:SetAllPoints()
-    sbg:SetColorTexture(0, 0, 0, 0.45)
+    sbg:SetColorTexture(0.03, 0.025, 0.02, 0.75)
     local edge = side:CreateTexture(nil, "BORDER")
-    edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(1)
-    edge:SetColorTexture(1, 0.82, 0, 0.35)
+    edge:SetPoint("TOPRIGHT"); edge:SetPoint("BOTTOMRIGHT"); edge:SetWidth(2)
+    local bz = QM.COLORS.bronze
+    edge:SetColorTexture(bz[1], bz[2], bz[3], 0.7)
     ui.side = side
 
     local logo = side:CreateTexture(nil, "ARTWORK")
@@ -611,13 +764,15 @@ function QM:InitUI()
     local tag = side:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     tag:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -3)
     tag:SetText("Battleground queues")
+    local srule = QM:Rule(side)
+    srule:SetPoint("TOPLEFT", 8, -58); srule:SetPoint("TOPRIGHT", -8, -58)
 
     ui.tabs, ui.panels = {}, {}
     for i, def in ipairs(TABS) do
         ui.tabs[def[1]] = TabButton(side, def, i)
         local panel = CreateFrame("Frame", nil, f)
         panel:SetPoint("TOPLEFT", side, "TOPRIGHT", 4, -36)
-        panel:SetPoint("BOTTOMRIGHT", -4, 4)
+        panel:SetPoint("BOTTOMRIGHT", -12, 12)
         ui.panels[def[1]] = panel
     end
 
@@ -646,12 +801,11 @@ function QM:InitUI()
     ui.pageSub:SetPoint("RIGHT", f, "RIGHT", -14, 0)
     ui.pageSub:SetJustifyH("LEFT")
     ui.pageSub:SetWordWrap(false)
-    local rule = f:CreateTexture(nil, "ARTWORK")
+    local rule = QM:Rule(f)
     rule:SetPoint("TOPLEFT", side, "TOPRIGHT", 10, -32)
-    rule:SetPoint("RIGHT", f, "RIGHT", -10, 0)
-    rule:SetHeight(1)
-    rule:SetColorTexture(1, 0.82, 0, 0.3)
+    rule:SetPoint("RIGHT", f, "RIGHT", -14, 0)
 
+    BuildGeneral(ui.panels.general)
     BuildFind(ui.panels.find)
     BuildHost(ui.panels.host)
     BuildBoard(ui.panels.board)
@@ -660,7 +814,7 @@ function QM:InitUI()
 
     f:SetScript("OnShow", function() QM:RefreshUI() end)
     QM:CreateMinimapButton()
-    QM:ShowTab("find")
+    QM:ShowTab("general")
 end
 
 -- Sidebar badges and status; cheap, so it runs on every refresh.
@@ -695,7 +849,7 @@ end
 function QM:ShowUI(tab)
     if not ui.frame then return end
     ui.frame:Show()
-    self:ShowTab(tab or ui.tab or "find")
+    self:ShowTab(tab or ui.tab or "general")
 end
 
 function QM:ToggleUI()
@@ -710,7 +864,9 @@ function QM:RefreshUI()
     local db = self.db
     local net = "Network: " .. self:NetworkStatus() .. "  |  Bracket " .. self:BracketText(self:Bracket())
 
-    if ui.tab == "find" then
+    if ui.tab == "general" then
+        self:RefreshGeneral()
+    elseif ui.tab == "find" then
         ui.heal:SetChecked(db.role == "HEAL")
         ui.dps:SetChecked(db.role ~= "HEAL")
         for _, c in ipairs(ui.seekChecks) do c:SetChecked(band(db.seekBGs, c.bit) ~= 0) end
