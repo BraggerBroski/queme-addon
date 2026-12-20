@@ -1,5 +1,9 @@
 # Que Me
 
+## v0.3.9
+### Changed
+- **Leaderboard overview.** Instead of a "Rank by" button, the Leaderboard opens on tiles for every board at once: Damage, Healing, Killing blows, Wins, Win rate and Honorable kills. Each tile shows this week's top 5 and your own place. Click a tile to see that whole board, and "All boards" to go back. The role, class, battleground and bracket filters apply to every tile.
+
 ## v0.3.8
 ### New
 - **Achievements** on the General tab, in place of What's new: 22 personal battleground feats to show you try hard. For example: 100k / 200k / 400k damage in one battleground, 150k / 300k / 500k healing, 15 and 30 killing blows, 75 honorable kills, winning without dying, topping the scoreboard for damage, healing or killing blows, win streaks of 3, 5 and 10, winning every battleground, 10 and 100 battlegrounds played, a weekly award, forming 10 groups and 10 thumbs up. Hover an icon for what it takes and how close you are. You get an alert when one unlocks.
