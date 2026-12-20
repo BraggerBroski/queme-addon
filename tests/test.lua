@@ -145,9 +145,9 @@ print("gear ok")
 
 -- LFG post text: short enough for chat, and other Que Me users read it as a queuer.
 A.QM.db.hostBGs = 0xFF; A.QM.db.hostMax = 40; A.QM.db.hostTip = 99999
-local post = A.QM:LFGPostText()
+local post = A.QM:GroupFinderText()
 print("LFG post:", post, #post)
-assert(#post <= 255, "LFG post too long")
+assert(#post <= 255, "Group Finder text too long")
 assert(B.QM:DetectIntent(post:lower()) == "queuer", "LFG post should read as a queuer offer")
 
 A.QM:PrintStatsStatus()

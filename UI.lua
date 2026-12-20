@@ -307,18 +307,10 @@ local function BuildHost(p)
     ui.hostRefresh:SetPoint("LEFT", ui.roleFilter, "RIGHT", 6, 0)
     ui.hostRefresh:SetScript("OnClick", function() QM:Refresh(); QM:BroadcastListing(true) end)
 
-    ui.lfgBtn = Button(p, "Post to LFG", 110, 22)
+    ui.lfgBtn = Button(p, "List in Group Finder", 150, 22)
     ui.lfgBtn:SetPoint("LEFT", ui.hostRefresh, "RIGHT", 6, 0)
-    ui.lfgBtn:SetScript("OnClick", function() QM:PostToLFG() end)
-    ui.lfgBtn:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Post to LFG")
-        GameTooltip:AddLine("Posts your group in the LookingForGroup channel, so players without Que Me can whisper you, and tells them about the addon:", 1, 1, 1, true)
-        GameTooltip:AddLine(QM:LFGPostText(), 0.6, 0.9, 1, true)
-        GameTooltip:AddLine("Once every " .. QM.LFG_COOLDOWN .. " seconds, so nobody gets reported for spam.", 0.6, 0.6, 0.6, true)
-        GameTooltip:Show()
-    end)
-    ui.lfgBtn:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    ui.lfgBtn:SetScript("OnClick", function() QM:ShowGroupFinderHelper() end)
+    Tooltip(ui.lfgBtn, "List in Group Finder", "List your group under Battlegrounds in the Group Finder, with a description that points players to Que Me.")
 
     ui.hostStatus = Label(p, "", "GameFontDisableSmall")
     ui.hostStatus:SetPoint("BOTTOMRIGHT", -12, 18)
@@ -486,8 +478,8 @@ end
 ------------------------------------------------------------------------
 -- Shown on the General tab. Keep the newest version first.
 local WHATS_NEW = {
-    { "0.3.2", {
-        "Queuers: Post to LFG button on Be the Queuer. One click posts your group in LookingForGroup.",
+    { "0.3.3", {
+        "Queuers: List in Group Finder button on Be the Queuer. It writes a description for your Battlegrounds listing and shows when you're listed.",
     } },
     { "0.3.1", {
         "New General tab with quick options, your stats and this list.",
@@ -629,6 +621,77 @@ function QM:RefreshGeneral()
     lines[#lines + 1] = string.format("Verified matches this week: %d  ·  Resets in %s", self:VerifiedThisWeek(), self:Duration(ws + 7 * 86400 - self:Now()))
     lines[#lines + 1] = string.format("Queuers listed right now: %d  ·  Network: %s", self:CountListings(), self:NetworkStatus())
     ui.gStats:SetText(table.concat(lines, "\n"))
+end
+
+------------------------------------------------------------------------
+-- Group Finder helper: the description to paste, and the steps.
+------------------------------------------------------------------------
+function QM:ShowGroupFinderHelper()
+    if not ui.gf then
+        local f = CreateFrame("Frame", "QueMeGroupFinderHelper", UIParent, QM.BACKDROP_TEMPLATE)
+        QM:StyleWindow(f)
+        f:SetSize(440, 250)
+        f:SetPoint("CENTER", 0, 120)
+        f:SetFrameStrata("FULLSCREEN_DIALOG")
+        f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+        f:SetScript("OnDragStart", f.StartMoving)
+        f:SetScript("OnDragStop", f.StopMovingOrSizing)
+        f:SetClampedToScreen(true)
+        tinsert(UISpecialFrames, "QueMeGroupFinderHelper")
+        local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+        close:SetPoint("TOPRIGHT", -6, -6)
+        local title = Label(f, "LIST IN GROUP FINDER", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", 22, -20)
+        local steps = Label(f, "", "GameFontHighlightSmall")
+        steps:SetPoint("TOPLEFT", 22, -46)
+        steps:SetWidth(396)
+        steps:SetSpacing(3)
+        steps:SetText(
+            "1. Press |cffffd100Ctrl+C|r to copy the description below.\n" ..
+            "2. Open the Group Finder (the eye button, or your Group Finder key) and choose |cffffd100Battlegrounds|r.\n" ..
+            "3. Tick the battlegrounds you're queuing, click the description box, press |cffffd100Ctrl+V|r, then List.")
+        local box = QM:Card(f)
+        box:SetPoint("TOPLEFT", 18, -112); box:SetPoint("TOPRIGHT", -18, -112); box:SetHeight(64)
+        local e = CreateFrame("EditBox", nil, box)
+        e:SetPoint("TOPLEFT", 10, -8); e:SetPoint("BOTTOMRIGHT", -10, 8)
+        e:SetMultiLine(true)
+        e:SetFontObject("ChatFontNormal")
+        e:SetAutoFocus(false)
+        e:SetMaxLetters(255)
+        e:SetScript("OnEscapePressed", function(self) self:ClearFocus(); f:Hide() end)
+        -- Keep the text as Que Me wrote it, so Ctrl+C always copies the whole thing.
+        e:SetScript("OnTextChanged", function(self, user) if user then self:SetText(f.text or ""); self:HighlightText() end end)
+        e:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+        e:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+        f.edit = e
+        f.status = Label(f, "", "GameFontHighlightSmall")
+        f.status:SetPoint("TOPLEFT", 22, -188)
+        f.status:SetWidth(396)
+        local done = Button(f, "Done", 90, 22)
+        done:SetPoint("BOTTOMRIGHT", -18, 16)
+        done:SetScript("OnClick", function() f:Hide() end)
+        local note = Label(f, "The game only lets its own Group Finder window create listings.", "GameFontDisableSmall")
+        note:SetPoint("BOTTOMLEFT", 22, 22)
+        note:SetWidth(290)
+        f:SetScript("OnUpdate", function(self, elapsed)
+            self.t = (self.t or 0) + elapsed
+            if self.t < 1 then return end
+            self.t = 0
+            self.status:SetText(QM:IsListedInGroupFinder() and "|cff33ff99You're listed in the Group Finder.|r"
+                or "|cffaaaaaaNot listed yet.|r")
+        end)
+        ui.gf = f
+    end
+    local f = ui.gf
+    if not self.hosting then
+        self:Print("Tip: press Start queuing too, so Que Me users can find and ask you.")
+    end
+    f.text = self:GroupFinderText()
+    f.edit:SetText(f.text)
+    f.t = 1
+    f:Show()
+    f.edit:SetFocus()
+    f.edit:HighlightText()
 end
 
 ------------------------------------------------------------------------
@@ -897,9 +960,7 @@ function QM:RefreshUI()
         if not ui.hostNote:HasFocus() then ui.hostNote:SetText(db.hostNote or "") end
         ui.hostBtn:SetText(self.hosting and "Stop queuing" or "Start queuing")
         ui.roleFilter:SetText(ROLE_FILTER_TEXT[ui.roleFilterValue or "ALL"])
-        local left = self:LFGCooldownLeft()
-        ui.lfgBtn:SetText(left > 0 and "Posted" or "Post to LFG")
-        if self.hosting and left == 0 then ui.lfgBtn:Enable() else ui.lfgBtn:Disable() end
+        ui.lfgBtn:SetText(self:IsListedInGroupFinder() and "|cff33ff99Listed|r in Group Finder" or "List in Group Finder")
         ui.hostList:Fill(self.hosting and sortedPlayers() or {},
             self.hosting and "Nobody signed up yet. Players who sign up or ask you show here."
             or "Press Start queuing to see who wants a queue.")

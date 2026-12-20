@@ -397,27 +397,12 @@ SlashCmdList.QUEME = function(msg)
 end
 
 ------------------------------------------------------------------------
--- Post my queue group to the LookingForGroup channel (queuers only).
--- The game only lets this happen from a click, so it's a button, with a cooldown.
+-- Listing my queue group in the Group Finder.
+-- The game only lets its own Group Finder window create listings (an addon calling
+-- C_LFGList.CreateListing, or typing into its description box, is blocked), so
+-- Que Me writes the description for you to paste and shows when you're listed.
 ------------------------------------------------------------------------
-QM.LFG_COOLDOWN = 90
-local LFG_CHANNELS = { "lookingforgroup", "suchenachgruppe", "recherchedegroupe", "buscargrupo", "procurandogrupo",
-    "cercagruppo", "поискспутников", "寻求组队", "尋求組隊", "파티찾기" }
-
-function QM:FindLFGChannel()
-    if not GetChannelName then return nil end
-    for i = 1, 20 do
-        local id, name = GetChannelName(i)
-        if id and id > 0 and name then
-            local base = name:gsub("%s*%-.*$", ""):lower()
-            for _, n in ipairs(LFG_CHANNELS) do
-                if base == n then return id, name end
-            end
-        end
-    end
-end
-
-function QM:LFGPostText()
+function QM:GroupFinderText()
     local db = self.db
     local cur, max = self:GroupSize(), db.hostMax or 5
     local need = math.max(0, max - cur)
@@ -426,27 +411,13 @@ function QM:LFGPostText()
     local text = string.format("Queuing %s (lvl %s) at the battlemaster, %d/%d, need %d more",
         bgs, self:BracketText(self:Bracket()), cur, max, need)
     if (db.hostTip or 0) > 0 then text = text .. " (tip " .. db.hostTip .. "g)" end
-    return text .. ". Whisper me, or sign up with the Que Me addon (on CurseForge)!"
+    return text .. ". Whisper me, or sign up with the Que Me addon!"
 end
 
-function QM:LFGCooldownLeft()
-    return math.max(0, (self.lastLFGPost or 0) + self.LFG_COOLDOWN - GetTime())
-end
-
-function QM:PostToLFG()
-    if not self.hosting then self:Print("Start queuing first, then post your group."); return end
-    local left = self:LFGCooldownLeft()
-    if left > 0 then self:Print(string.format("You can post again in %d seconds.", math.ceil(left))); return end
-    local id = self:FindLFGChannel()
-    if not id then
-        self:Print("You're not in the LookingForGroup channel. Type /join LookingForGroup, then try again.")
-        return
-    end
-    local ok = pcall(SendChatMessage, self:LFGPostText(), "CHANNEL", nil, id)
-    if not ok then self:Print("The game didn't let Que Me post that. Try again in a moment."); return end
-    self.lastLFGPost = GetTime()
-    C_Timer.After(self.LFG_COOLDOWN + 0.1, function() QM:Changed() end)
-    self:Changed()
+function QM:IsListedInGroupFinder()
+    if not (C_LFGList and C_LFGList.HasActiveEntryInfo) then return false end
+    local ok, listed = pcall(C_LFGList.HasActiveEntryInfo)
+    return ok and listed and true or false
 end
 
 function QM:CountListings()

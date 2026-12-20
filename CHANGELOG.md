@@ -1,5 +1,10 @@
 # Que Me
 
+## v0.3.3
+### Changed
+- **List in Group Finder** replaces Post to LFG on the Be the Queuer tab. Instead of posting in the LookingForGroup channel, it helps you list your group under Battlegrounds in the Group Finder: it writes the description (battlegrounds, level, group size, how many more you need, your tip and a line about Que Me), selected and ready to copy, with the steps to paste it. The button shows "Listed in Group Finder" once your listing is up.
+- The game only lets its own Group Finder window create listings and fill in their description, so Que Me can't list you on its own. Doing it any other way would break the Group Finder's List button.
+
 ## v0.3.2
 ### New
 - **Post to LFG** button on the Be the Queuer tab. While you're queuing, one click posts your group in the LookingForGroup channel: battlegrounds, level, group size, how many more you need and your tip, plus a line pointing people to the Que Me addon. Hover the button to see the exact message. It can be used once every 90 seconds so nobody gets reported for spam. The game only allows chat posts from a click, so it never posts on its own.
