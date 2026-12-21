@@ -55,6 +55,7 @@ local defaults = {
     bgLocked = false,
     bgPos = {},
     bgSetup = { auto = false },
+    tabPlayersOnly = false,     -- Tab skips pets and totems in battlegrounds
 }
 
 -- During a match the game hides some numbers (scoreboard damage, enemy health)

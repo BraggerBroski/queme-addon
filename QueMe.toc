@@ -23,4 +23,5 @@ Share.lua
 BGTimers.lua
 Enemies.lua
 BGSetup.lua
+Honor.lua
 UI.lua

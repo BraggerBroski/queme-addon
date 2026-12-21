@@ -867,6 +867,19 @@ local function BuildBGTools(p)
     auto:SetPoint("TOPLEFT", 8, y - 6)
     auto.label:SetWidth(colW - 50)
     ui.cvarAuto = auto
+    local tab = Check(set, "Tab targets enemy players only (skips pets and totems)", function(on)
+        QM.db.tabPlayersOnly = on
+        QM:UpdateTabTargeting()
+        if on and QM.tabPending then QM:Print("Tab targeting changes when combat ends.") end
+        QM:Changed()
+    end)
+    tab:SetPoint("TOPLEFT", 8, y - 30)
+    tab.label:SetWidth(colW - 50)
+    tab.label:SetWordWrap(false)
+    tab.key = "tabPlayersOnly"
+    Tooltip(tab, "Tab targets enemy players only",
+        "In battlegrounds, the keys you use for Target Nearest Enemy (Tab) and Target Previous Enemy pick enemy players only, so you never tab onto a pet, totem or guardian. Your key bindings aren't changed: it switches back when you leave the battleground or untick this. Takes effect right away, no need to press Apply.")
+    ui.bgChecks[#ui.bgChecks + 1] = tab
     local apply = Button(set, "Apply now", 110, 24)
     apply:SetPoint("BOTTOMLEFT", 10, 30)
     apply:SetScript("OnClick", function() QM:ApplyBGSetup() end)
@@ -978,7 +991,7 @@ local function BuildGeneral(p)
 
     -- Achievements
     local ac = QM:Card(p, "Achievements")
-    ac:SetPoint("TOPLEFT", 0, -264); ac:SetPoint("BOTTOMRIGHT", 0, 0)
+    ac:SetPoint("TOPLEFT", 0, -264); ac:SetPoint("RIGHT", 0, 0); ac:SetHeight(150)
     ui.gAchCount = Label(ac, "", "GameFontNormalSmall")
     ui.gAchCount:SetPoint("TOPRIGHT", -12, -9)
     ui.gAchCount:SetJustifyH("RIGHT")
@@ -1017,11 +1030,56 @@ local function BuildGeneral(p)
         ui.gAch[i] = b
     end
     ui.gBests = Label(ac, "", "GameFontHighlightSmall")
-    ui.gBests:SetPoint("BOTTOMLEFT", 12, 30)
+    ui.gBests:SetPoint("BOTTOMLEFT", 12, 26)
     ui.gBests:SetWidth(CW - 24)
     ui.gStreak = Label(ac, "", "GameFontHighlightSmall")
-    ui.gStreak:SetPoint("BOTTOMLEFT", 12, 12)
+    ui.gStreak:SetPoint("BOTTOMLEFT", 12, 10)
     ui.gStreak:SetWidth(CW - 24)
+
+    -- Honor and marks
+    local hm = QM:Card(p, "Honor and marks")
+    hm:SetPoint("TOPLEFT", ac, "BOTTOMLEFT", 0, -8); hm:SetPoint("BOTTOMRIGHT", 0, 0)
+    ui.hIcon = hm:CreateTexture(nil, "ARTWORK")
+    ui.hIcon:SetSize(18, 18)
+    ui.hIcon:SetPoint("TOPLEFT", 12, -28)
+    ui.hIcon:SetTexture("Interface\\Icons\\INV_BannerPVP_02")
+    ui.hIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    ui.hBar = CreateFrame("StatusBar", nil, hm)
+    ui.hBar:SetSize(150, 12)
+    ui.hBar:SetPoint("LEFT", ui.hIcon, "RIGHT", 6, 0)
+    ui.hBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    ui.hBar:SetStatusBarColor(0.85, 0.6, 0.15)
+    ui.hBar:SetMinMaxValues(0, 1)
+    local hbg = ui.hBar:CreateTexture(nil, "BACKGROUND"); hbg:SetAllPoints(); hbg:SetColorTexture(0, 0, 0, 0.5)
+    ui.hText = Label(hm, "", "GameFontHighlightSmall")
+    ui.hText:SetPoint("LEFT", ui.hBar, "RIGHT", 8, 0)
+    ui.hText:SetPoint("RIGHT", hm, "RIGHT", -12, 0)
+    ui.hText:SetWordWrap(false)
+    ui.marks = {}
+    for i, m in ipairs(QM.MARKS) do
+        local b = CreateFrame("Frame", nil, hm)
+        b:SetSize(110, 20)
+        b:SetPoint("TOPLEFT", 12 + (i - 1) * 118, -52)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetSize(18, 18); b.icon:SetPoint("LEFT")
+        b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        b.text = Label(b, "", "GameFontHighlightSmall")
+        b.text:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+        b.mark = m
+        b:EnableMouse(true)
+        b:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            if GameTooltip.SetItemByID then GameTooltip:SetItemByID(self.mark.item)
+            else GameTooltip:SetText(QM:BGName(self.mark.key) .. " Mark of Honor") end
+            GameTooltip:AddLine("In your bags and bank.", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        ui.marks[i] = b
+    end
+    ui.hHK = Label(hm, "", "GameFontDisableSmall")
+    ui.hHK:SetPoint("TOPLEFT", 12 + #QM.MARKS * 118, -55)
+    ui.hHK:SetPoint("RIGHT", hm, "RIGHT", -12, 0)
 end
 
 function QM:RefreshGeneral()
@@ -1069,6 +1127,36 @@ function QM:RefreshGeneral()
         if got and b.SetBackdropBorderColor then b:SetBackdropBorderColor(1, 0.82, 0, 1) else QM:StyleCard(b, 1) end
     end
     ui.gAchCount:SetText(n .. " / " .. #ui.gAch .. " unlocked")
+
+    -- Honor and marks
+    local H = self:HonorInfo()
+    if H.icon then ui.hIcon:SetTexture(H.icon) end
+    if H.honor then
+        ui.hBar:SetValue(math.min(1, H.honor / H.max))
+        local t = string.format("|cffffd100%s|r / %s honor", self:Commas(H.honor), self:Commas(H.max))
+        if H.honor >= H.max then t = t .. "  |cffff6060capped: spend some|r" end
+        if H.gained > 0 then
+            t = t .. string.format("  ·  +%s this session", self:Commas(H.gained))
+            if H.perHour then t = t .. string.format(" (%s/hr)", self:Commas(H.perHour)) end
+        end
+        ui.hText:SetText(t)
+    else
+        ui.hBar:SetValue(0)
+        ui.hText:SetText("|cff888888Honor shows here once the game reports it.|r")
+    end
+    for _, m in ipairs(self:MarkCounts()) do
+        for _, b in ipairs(ui.marks) do
+            if b.mark.key == m.key then
+                b.icon:SetTexture(m.icon)
+                b.text:SetText(string.format("%s  |cffffd100%d|r", m.key, m.count))
+                b.icon:SetDesaturated(m.count == 0)
+            end
+        end
+    end
+    local hk = {}
+    if H.hkToday then hk[#hk + 1] = H.hkToday .. " HKs today" end
+    if H.hkLife then hk[#hk + 1] = self:Num(H.hkLife) .. " lifetime" end
+    ui.hHK:SetText(table.concat(hk, "  ·  "))
     if A then
         ui.gBests:SetText(string.format("|cffffd100Best in one battleground:|r  %s damage  ·  %s healing  ·  %d killing blows  ·  %d honorable kills",
             self:Num(A.best.dmg), self:Num(A.best.heal), A.best.kb or 0, A.best.hk or 0))
