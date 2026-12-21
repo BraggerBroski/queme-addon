@@ -31,14 +31,55 @@ function QM:WithGetLine(msg)
 end
 
 -- The whisper that goes with an invite to someone found in chat or the Group Finder.
--- With the option off, the invite goes out on its own, as before.
-function QM:InviteWhisperText()
-    if not (self.db and self.db.shareLine) then return nil end
-    local bgs = self:BGText(self.db.hostBGs)
-    if bgs == "All battlegrounds" or bgs == "Any battleground" then bgs = "battleground" end
-    local text = "Invited you to my " .. bgs .. " queue group. I'll queue us at the battlemaster, so you can stay where you are."
-    if (self.db.hostTip or 0) > 0 then text = text .. " Tip " .. self.db.hostTip .. "g." end
-    return fit(text .. " Queued via " .. self.GET_LINE .. ".")
+-- Players can write their own (Options, or /qm invitemsg). {bg} and {tip} are
+-- filled in. Que Me adds a small "- Que Me" tag when the share option is on and
+-- the message doesn't already mention it. With no custom message and the option
+-- off, the invite goes out on its own, as before.
+QM.INVITE_DEFAULT = "Invited you to my {bg} group. I'll queue us, stay where you are.{tip}"
+QM.INVITE_TAG = " - Que Me"
+QM.INVITE_MAX = 200
+
+local function plain(s) return (s:gsub("%%", "%%%%")) end
+
+function QM:InviteTemplate()
+    local custom = self.db and self.db.inviteMsg
+    if type(custom) == "string" then custom = custom:match("^%s*(.-)%s*$") end
+    if custom and custom ~= "" then return custom, true end
+    return self.INVITE_DEFAULT, false
+end
+
+-- The message with {bg} and {tip} filled in and the tag added, or nil when none goes out.
+-- template: optional, to preview text the player is still typing.
+function QM:InviteWhisperText(template)
+    local db = self.db
+    if not db then return nil end
+    local custom
+    if template then
+        template = template:match("^%s*(.-)%s*$")
+        custom = template ~= ""
+        if not custom then template = self.INVITE_DEFAULT end
+    else
+        template, custom = self:InviteTemplate()
+    end
+    if not custom and not db.shareLine then return nil end
+    local bgs = self:BGText(db.hostBGs)
+    if bgs == "All battlegrounds" or bgs == "Any battleground" then bgs = "BG" end
+    local tip = (db.hostTip or 0) > 0 and (" Tip " .. db.hostTip .. "g.") or ""
+    local text = template:gsub("{[Bb][Gg]}", plain(bgs)):gsub("{[Tt][Ii][Pp]}", plain(tip))
+    text = text:gsub("%s+$", "")
+    if db.shareLine and not text:lower():find("que ?me") and #text + #self.INVITE_TAG <= MAX_CHAT then
+        text = text .. self.INVITE_TAG
+    end
+    return fit(text)
+end
+
+-- Saves the player's own invite message. Empty or "reset" goes back to the default.
+function QM:SetInviteMessage(text)
+    text = (text or ""):gsub("[\r\n|]", " "):match("^%s*(.-)%s*$")
+    if text:lower() == "reset" or text:lower() == "default" then text = "" end
+    if #text > self.INVITE_MAX then text = text:sub(1, self.INVITE_MAX) end
+    self.db.inviteMsg = text
+    return text
 end
 
 -- Queuer invites a player found in chat or the Group Finder (a button press).

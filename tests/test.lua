@@ -224,6 +224,31 @@ QS:InviteExternal("Zed-Realm")
 assert(#A.sent == 1 and A.sent[1].chatType == "WHISPER" and A.sent[1].target == "Zed", "invite whisper")
 print("invite whisper:", A.sent[1].msg)
 assert(QS.players["Zed-Realm"].status == "invited")
+-- Invite message: short default with a small tag, or the player's own.
+QS.db.hostBGs = 1; QS.db.hostTip = 0
+local def = QS:InviteWhisperText()
+print("default invite:", def, #def)
+assert(#def < 100 and def:find(" %- Que Me$") and not def:find("CurseForge"), def)
+QS:SetInviteMessage("  inv for {bg}, no tip needed{tip}  ")
+assert(QS:InviteWhisperText() == "inv for " .. QS:BGText(1) .. ", no tip needed - Que Me", QS:InviteWhisperText())
+QS.db.hostTip = 5
+assert(QS:InviteWhisperText():find("no tip needed Tip 5g%. %- Que Me$"))
+QS:SetInviteMessage("Queued via Que Me {bg}")
+assert(QS:InviteWhisperText() == "Queued via Que Me " .. QS:BGText(1), "no second tag when it already says Que Me")
+QS:SetInviteMessage("100% {bg} | go")
+assert(QS:InviteWhisperText() == "100% " .. QS:BGText(1) .. "   go - Que Me", QS:InviteWhisperText())
+QS.db.shareLine = false
+assert(QS:InviteWhisperText() == "100% " .. QS:BGText(1) .. "   go", "custom message still goes out without the tag")
+assert(QS:InviteWhisperText("") == nil and QS:InviteWhisperText("hey") == "hey", "preview")
+QS.db.shareLine = true
+A.env.SlashCmdList.QUEME("invitemsg Inviting you, {bg}!")
+assert(QS.db.inviteMsg == "Inviting you, {bg}!", "/qm invitemsg")
+QS:SetInviteMessage(string.rep("y", 300))
+assert(#QS.db.inviteMsg == QS.INVITE_MAX and #QS:InviteWhisperText() <= 255)
+QS.db.hostTip = 0
+A.env.SlashCmdList.QUEME("invitemsg reset")
+assert(QS.db.inviteMsg == "" and QS:InviteWhisperText() == def, "reset")
+QS.db.hostTip = 99999
 for _, c in ipairs({ A, B }) do
   c.instType, c.instID, c.instName = "pvp", 30, "Alterac Valley"
   c.score = scoreboard(40); c.winner = 0; c.QM.capturedThisBG = nil

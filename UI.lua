@@ -464,7 +464,7 @@ local function BuildOptions(p)
         { "sound", "Play a sound when someone asks for a spot, picks me or queues my group" },
         { "raidWarnings", "Show those alerts as a raid warning in the middle of the screen" },
         { "autoSearch", "Search the Group Finder when I open Find a Queuer or Be the Queuer" },
-        { "shareLine", "Add a short \"Que Me (free addon on CurseForge)\" line to whispers and invites I send to players without Que Me" },
+        { "shareLine", "Mention Que Me in whispers and invites I send to players without Que Me" },
     }
     ui.optChecks = {}
     for i, o in ipairs(opts) do
@@ -487,6 +487,30 @@ local function BuildOptions(p)
     hide:SetPoint("TOPLEFT", 12, -10 - (#opts + 1) * 28)
     ui.hideCheck = hide
 
+    -- My invite whisper: the message players without Que Me get with an invite.
+    local il = Label(p, "Invite message:", "GameFontNormalSmall")
+    il:SetPoint("TOPLEFT", 16, -16 - (#opts + 2) * 28)
+    local ie = EditBox(p, 330, false, function(v)
+        QM:SetInviteMessage(v)
+        if ui.invitePreview then ui.invitePreview() end
+    end)
+    ie:SetMaxLetters(QM.INVITE_MAX)
+    ie:SetPoint("LEFT", il, "RIGHT", 10, 0)
+    Tooltip(ie, "Invite message",
+        "The whisper players without Que Me get when you invite them. Leave it empty for the short default. {bg} becomes your battlegrounds and {tip} your tip. Same as /qm invitemsg <text>.")
+    ui.inviteEdit = ie
+    local idef = Button(p, "Default", 70, 20)
+    idef:SetPoint("LEFT", ie, "RIGHT", 6, 0)
+    idef:SetScript("OnClick", function() QM:SetInviteMessage(""); ie:SetText(""); ie:ClearFocus(); ui.invitePreview() end)
+    Tooltip(idef, "Default", "Go back to the short default invite message.")
+    local ip = Label(p, "", "GameFontDisableSmall")
+    ip:SetPoint("TOPLEFT", il, "BOTTOMLEFT", 0, -6)
+    ip:SetWidth(QM.CONTENT_W - 40)
+    ui.invitePreview = function()
+        local t = QM:InviteWhisperText()
+        ip:SetText(t and ("Sends: " .. t) or "Sends nothing: invites go out without a whisper.")
+    end
+
     local function stepper(text, x, y, key, lo, hi, tip)
         local l = Label(p, text, "GameFontNormalSmall")
         l:SetPoint("TOPLEFT", x, y)
@@ -499,14 +523,14 @@ local function BuildOptions(p)
         Tooltip(plus, text, tip)
         return val
     end
-    local y = -16 - (#opts + 2) * 28
+    local y = -16 - (#opts + 3.6) * 28
     ui.witText = stepper("Match counts when Que Me players agree:", 16, y, "minWitnesses", 2, 5,
         "How many Que Me players in the same match must report the same scoreboard before it counts (2 to 5). Higher is harder to fake but needs more Que Me users per match.")
     ui.ratioText = stepper("Games to rank on Win ratio:", 340, y, "minRatioGames", 1, 20,
         "Players need this many games this week to show on the Win ratio board (1 to 20).")
 
     local guide = Button(p, "Show welcome guide", 150, 22)
-    guide:SetPoint("TOPLEFT", 16, -30 - (#opts + 3) * 28)
+    guide:SetPoint("TOPLEFT", 16, -30 - (#opts + 4.6) * 28)
     guide:SetScript("OnClick", function() QM:ShowWelcome() end)
     Tooltip(guide, "Welcome guide", "How Queuer and Que Me work, in one page. Same as /qm welcome.")
     local errs = Button(p, "Show errors", 110, 22)
@@ -524,7 +548,7 @@ local function BuildOptions(p)
     help:SetWidth(QM.CONTENT_W - 30)
     help:SetText(
         "|cffffd100Commands|r  /qm, /qm host, /qm find, /qm group, /qm rate, /qm history, /qm board, /qm bg, /qm bgtest, /qm bgsetup, /qm bgrestore, " ..
-        "/qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap, /qm welcome, /qm version, /qm errors")
+        "/qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm invitemsg, /qm minimap, /qm welcome, /qm version, /qm errors")
 end
 
 ------------------------------------------------------------------------
@@ -1307,6 +1331,8 @@ function QM:RefreshUI()
         ui.hideCheck:SetChecked(db.hideProfile and true or false)
         ui.witText:SetText(db.minWitnesses or 2)
         ui.ratioText:SetText(db.minRatioGames or 5)
+        if not ui.inviteEdit:HasFocus() then ui.inviteEdit:SetText(db.inviteMsg or "") end
+        ui.invitePreview()
     end
 end
 
