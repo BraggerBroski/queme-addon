@@ -1,5 +1,9 @@
 # Que Me
 
+## v0.5.1
+### Fixed
+- **"C stack overflow" error in battlegrounds.** Enemy frames reset the scoreboard's faction filter every time the scoreboard updated, and that reset made the scoreboard update again, over and over. Que Me now only does that once per battleground, when the scoreboard is filtered to your own side and closed, and never while the scoreboard or the end-of-match results are open.
+
 ## v0.5.0
 ### New: BG Tools
 A new **BG Tools** tab with tools for inside the battleground. Everything works in every client language: bases are followed on the map and names are matched against the scoreboard, not read from chat words.

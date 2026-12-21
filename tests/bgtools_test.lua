@@ -176,6 +176,28 @@ assert(cvars.nameplateMaxDistance == "20" and cvars.nameplateShowEnemies == "0" 
 assert(cvars.cameraDistanceMaxZoomFactor == "3")
 assert(not QM:BGSetupApplied())
 
+-- The scoreboard event can fire again from inside its own handler (changing the
+-- faction filter does that): no loop, and the filter is only reset once.
+do
+  local function fire(e) for _, f in ipairs(A.frames) do if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f, e) end end end
+  local depth, maxDepth, resets = 0, 0, 0
+  env.SetBattlefieldScoreFaction = function()
+    resets = resets + 1
+    depth = depth + 1; maxDepth = math.max(maxDepth, depth)
+    if depth < 50 then fire("UPDATE_BATTLEFIELD_SCORE") end
+    depth = depth - 1
+  end
+  env.GetInstanceInfo = function() return "Arathi Basin", "pvp", 0, "", 0, 0, false, 529 end
+  BT.bg = "AB"
+  A.score = { { name = "Ann Lee", classToken = "PRIEST", faction = 1 }, { name = "Bo Rook", classToken = "WARRIOR", faction = 1 } }
+  fire("UPDATE_BATTLEFIELD_SCORE")
+  fire("UPDATE_BATTLEFIELD_SCORE")
+  assert(resets == 1 and maxDepth == 1, "filter reset once, no loop: " .. resets .. " " .. maxDepth)
+  A.score[3] = { name = "Kael Morrow", classToken = "MAGE", faction = 0 }
+  fire("UPDATE_BATTLEFIELD_SCORE")
+  assert(resets == 1 and QM.BGRosterByKey.kael, "enemy read without touching the filter")
+end
+
 -- Timer callouts: "Que Me: Stables will be captured by Horde in 0:42", to battleground chat.
 assert(BT.TimerText("Stables", "H", 42) == "Stables will be captured by Horde in 0:42")
 assert(BT.TimerText("Farm", nil, 5) == "Farm will be captured in 0:05")
