@@ -1010,3 +1010,163 @@ function QM:RefreshFindPanel()
     f.foot:SetText(string.format("Bracket %s  ·  %s  ·  every layer, every language",
         self:BracketText(self:Bracket()), UnitFactionGroup("player") or ""))
 end
+
+------------------------------------------------------------------------
+-- My Group
+------------------------------------------------------------------------
+local function fillGroupRow(r, m, i)
+    SetHighlight(r, m.leader and "gold" or nil, i)
+    local p = QM.players[m.name]
+    local spec = m.spec or (p and p.spec)
+    local role = m.role or (p and p.role)
+    r.role:SetTexture(ROLE_ICON[role] or ROLE_ICON["?"])
+    local sub = m.leader and "|cffffd100Leader|r" or nil
+    if spec then sub = (sub and (sub .. "  ") or "") .. QM:SpecText(spec, p and p.points, true) end
+    SetWho(r, 30, m, sub)
+    SetTag(r, m.addon and "addon" or nil)
+    if not m.addon then
+        r.tag:Show(); r.tag.fs:SetText("No addon"); r.tag.fs:SetTextColor(0.6, 0.6, 0.6)
+        setBackdrop(r.tag, { 0.12, 0.11, 0.1, 0.9 }, { 0.25, 0.24, 0.22 })
+        r.tag:SetWidth(r.tag.fs:GetStringWidth() + 14)
+    end
+    local v = QM:MyRating(m.name)
+    r.vote:SetText(v == 1 and "|cff5fe08aThumbs up|r" or v == -1 and "|cffff6a5aThumbs down|r" or "|cff6f6352No vote yet|r")
+    local name = m.name
+    if QM:CanRate(name) then
+        setBtn(r.btn1, v == 1 and "|cff5fe08aUp|r" or "Up", function() QM:Rate(name, 1); QM:Changed() end, true,
+            "Thumbs up", "Goes on their Que Me reputation. You can change it for a week.")
+        setBtn(r.btn2, v == -1 and "|cffff6a5aDown|r" or "Down", function() QM:Rate(name, -1); QM:Changed() end, true,
+            "Thumbs down", "Goes on their Que Me reputation. You can change it for a week.")
+    else
+        setBtn(r.btn1, nil); setBtn(r.btn2, nil)
+    end
+end
+
+local function makeGroupRow(box)
+    local r = BaseRow(box)
+    r.role = r:CreateTexture(nil, "ARTWORK"); r.role:SetSize(16, 16); r.role:SetPoint("LEFT", 8, 0)
+    r.role:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    Tag(r); r.tag:SetPoint("LEFT", r, "LEFT", 262, 0)
+    r.vote = Text(r, "GameFontHighlightSmall", ""); r.vote:SetPoint("LEFT", r, "LEFT", 360, 0)
+    r.btn1:SetWidth(56); r.btn1:ClearAllPoints(); r.btn1:SetPoint("RIGHT", r, "RIGHT", -64, 0)
+    r.btn2:SetWidth(56); r.btn2:ClearAllPoints(); r.btn2:SetPoint("RIGHT", r, "RIGHT", -4, 0)
+    r.sub:SetWidth(200)
+    return r
+end
+
+function QM:BuildGroupPanel(p)
+    local g = {}
+    self.ui.grp = g
+
+    local c = Card(p)
+    g.card = c
+    c:SetPoint("TOPLEFT", 0, -2); c:SetPoint("TOPRIGHT", 0, -2); c:SetHeight(104)
+    local cap = Caption(c, "Your group"); cap:SetPoint("TOPLEFT", 12, -10)
+    g.lead = Text(c, "GameFontHighlight", ""); g.lead:SetPoint("TOPLEFT", 12, -28)
+    g.lead:SetWidth(440)
+    g.queue = Text(c, "GameFontHighlightSmall", ""); g.queue:SetPoint("TOPLEFT", 12, -48)
+    g.queue:SetWidth(440)
+    g.listing = Text(c, "GameFontHighlightSmall", ""); g.listing:SetPoint("TOPLEFT", 12, -66)
+    g.listing:SetWidth(440)
+    g.slots = {}
+    for i = 1, 5 do
+        local s = CreateFrame("Frame", nil, c, BT)
+        s:SetSize(22, 22)
+        s:SetPoint("BOTTOMLEFT", 12 + (i - 1) * 26, 8)
+        s.fill = s:CreateTexture(nil, "ARTWORK"); s.fill:SetPoint("TOPLEFT", 4, -4); s.fill:SetPoint("BOTTOMRIGHT", -4, 4)
+        s.plus = Text(s, "GameFontDisableSmall", "+"); s.plus:SetPoint("CENTER")
+        g.slots[i] = s
+    end
+    g.more = Text(c, "GameFontDisableSmall", ""); g.more:SetPoint("LEFT", g.slots[5], "RIGHT", 6, 0)
+
+    local div = c:CreateTexture(nil, "BORDER")
+    div:SetPoint("TOPLEFT", 474, -10); div:SetPoint("BOTTOMLEFT", 474, 10); div:SetWidth(1)
+    div:SetColorTexture(0.29, 0.22, 0.13, 1)
+    local ca = Caption(c, "After the battleground"); ca:SetPoint("TOPLEFT", 486, -10)
+    g.rate = PanelButton(c, "Rate my group", 146, 28); g.rate:SetPoint("TOPLEFT", 486, -28)
+    g.rate:SetScript("OnClick", function() QM:ShowRatePrompt() end)
+    Tip(g.rate, "Rate my group", "Thumbs up or down for each teammate. It goes on their Que Me reputation. You can change your vote for a week.")
+    g.stop = PanelButton(c, "Stop queuing", 146, 24); g.stop:SetPoint("TOPLEFT", 486, -62)
+    g.stop:SetScript("OnClick", function() QM:StopHosting() end)
+    Tip(g.stop, "Stop queuing", "Takes your group off Que Me for good. Your group stays together.")
+
+    g.list = SectionList(p, makeGroupRow, fillGroupRow)
+    g.list:SetPoint("TOPLEFT", c, "BOTTOMLEFT", 0, -10)
+    g.list:SetPoint("BOTTOMRIGHT", 0, 34)
+
+    g.ask = Toggle(p, 300, "Ask me to rate my group after each battleground",
+        function() return QM.db.ratePrompt and true or false end, function(v) QM.db.ratePrompt = v end)
+    g.ask:SetPoint("BOTTOMLEFT", 0, 6)
+    g.foot = Text(p, "GameFontDisableSmall", "Votes can be changed for a week after you group.")
+    g.foot:SetPoint("BOTTOMRIGHT", -2, 12)
+end
+
+function QM:RefreshGroupPanel()
+    local g = self.ui.grp
+    if not g then return end
+    local grp = self:QueMeGroup()
+    local leader = grp and grp.leader
+    local members = self:GroupMembers()
+    local how = (grp and (grp.queMe or self.hosting)) and "  |cff6f6352·|r  |cff5fe08aformed with Que Me|r" or ""
+    if not grp then
+        g.lead:SetText("|cff9a8b73You're not in a group.|r")
+    elseif self.hosting then
+        g.lead:SetText("You're the |cffffd100Queuer|r  |cff6f6352·|r  " .. self:GroupSize() .. " in group" .. how)
+    elseif leader and self:IsMe(leader) then
+        g.lead:SetText("You lead this group  |cff6f6352·|r  " .. self:GroupSize() .. " in group" .. how)
+    elseif leader then
+        g.lead:SetText("In |cffffd100" .. self:Short(leader) .. "|r's group  |cff6f6352·|r  " .. self:GroupSize() .. " in group" .. how)
+    else
+        g.lead:SetText("Your group  |cff6f6352·|r  " .. self:GroupSize() .. " in group" .. how)
+    end
+    g.queue:SetText("|cff9a8b73Queue:|r " .. self:QueueStatusText())
+    if self.hosting then
+        local size = self:GroupSize() .. "/" .. (self.db.hostMax or 5)
+        local txt = self.unlistedFull and ("|cffffd100Full (" .. size .. "): your Que Me listing is down.|r")
+            or ("|cff5fe08aListed on Que Me (" .. size .. ").|r")
+        if self:IsListedInGroupFinder() then
+            txt = txt .. (self.unlistedFull and " |cffff6a5aStill in the Group Finder: remove it there.|r" or " Also in the Group Finder.")
+        end
+        g.listing:SetText(txt)
+    elseif not grp then
+        g.listing:SetText("|cff6f6352Find a queuer, or be the queuer, and your group shows here.|r")
+    else
+        g.listing:SetText("")
+    end
+
+    local classes = groupClasses()
+    local max = self.hosting and (self.db.hostMax or 5) or math.max(5, #classes)
+    for i, s in ipairs(g.slots) do
+        local cls = classes[i]
+        if i > max then
+            s:Hide()
+        elseif cls and grp then
+            s:Show()
+            setBackdrop(s, { 0.16, 0.12, 0.08 }, { 0.48, 0.38, 0.22 })
+            s.fill:Show(); s.fill:SetColorTexture(classRGB(cls ~= "?" and cls or nil)); s.plus:Hide()
+        else
+            s:Show()
+            setBackdrop(s, { 0.07, 0.05, 0.035 }, { 0.29, 0.23, 0.15 })
+            s.fill:Hide(); s.plus:Show()
+        end
+    end
+    g.more:SetText(grp and (#classes > 5 and ("+" .. (#classes - 5)) or "") or "")
+
+    g.stop:SetShown(self.hosting and true or false)
+    if #members > 0 then g.rate:Enable() else g.rate:Disable() end
+    local items = {}
+    local mates = 0
+    for _, m in ipairs(members) do if not m.leader then mates = mates + 1 end end
+    for _, m in ipairs(members) do
+        if m.leader then
+            items[#items + 1] = { section = "Leader", hint = "Queues the group at the battlemaster" }
+            items[#items + 1] = m
+        end
+    end
+    if mates > 0 then
+        items[#items + 1] = { section = "Teammates", count = mates, hint = "Thumbs up or down goes on their Que Me reputation" }
+        for _, m in ipairs(members) do if not m.leader then items[#items + 1] = m end end
+    end
+    g.list:Fill(items, grp and "Nobody else in your group yet." or "Not in a group.")
+    g.ask.refresh()
+end
