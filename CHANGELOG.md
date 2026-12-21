@@ -1,5 +1,16 @@
 # Que Me
 
+## v0.6.0
+### New
+- **Redesigned Be the Queuer and Find a Queuer pages.** A setup card at the top with battleground toggle buttons, a filter bar (Everyone / Healers / DPS on Be the Queuer; All / Que Me / Group Finder / Chat on Find a Queuer, each with counts), "Only my BGs", "Has room", sort options, and a cleaner list.
+- **Be the Queuer sorts players into sections:** In your group, Asked you, Signed up with Que Me, and Waiting in Group Finder & chat. Each row shows role, class, spec, battlegrounds, where they came from and how long they've waited. Your group shows as slots colored by class.
+- **See who's waiting before you start.** Be the Queuer now lists every player looking for a queue even before you press Start queuing, with a banner such as "9 players in your bracket are waiting". Stop queuing no longer clears the list.
+- **Spec from talents.** Que Me reads your talents, names your spec (for example "Holy 31/20/0") and sets Healer or DPS for you. Picking the other role by hand sticks. Your spec goes out with your sign-up, your "Ask for spot" and your queue listing.
+- **Find a Queuer** shows how full each group is, its tip and note, and the queuer's class.
+
+### Fixed
+- **Group Finder players only appeared after you joined in.** Que Me now keeps Group Finder and chat players whether or not you're queuing, and searches the Group Finder on its own (quietly, at most every 30 seconds) whenever you open or click around these pages. The game only allows that search right after a click. The top right shows when the Group Finder was last checked.
+
 ## v0.5.5
 ### New
 - **Honor per battleground in History.** Each battleground you finish now saves the honor you gained in it, the end-of-match bonus included (it keeps counting for 90 seconds after you leave, since the bonus can arrive late). History has an Honor column, hovering a game shows it, and the record at the top adds total honor and the average per game for the filter.

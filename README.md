@@ -9,17 +9,17 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 ## Two ways to use it
 **Be the Queuer** (you're at a battlemaster or a world queue point)
 - Tick the battlegrounds you'll queue, set **Max people** (2-40, raid above 5) and an optional **tip** in gold.
-- Press **Start queuing**. Everyone who signed up as Que Me (same faction and bracket) appears, plus anyone who asked you for a spot.
-- Filter by Healers / DPS, press **Pick** to invite, **Decline** to pass. Then press *Join as Group* at the battlemaster.
+- The list shows everyone waiting for a queue (same faction and bracket) even before you start: Que Me sign-ups, Group Finder and chat. Press **Start queuing** to pick them.
+- Sections: In your group, Asked you, Signed up with Que Me, Waiting in Group Finder & chat. Filter by Healers / DPS, press **Pick** to invite, **x** to pass. Then press *Join as Group* at the battlemaster.
 - Your party gets a "queued" alert when the queue starts.
 
 **Find a Queuer (Que Me)**
-- Choose **Healer** or **DPS** and your battlegrounds, then **Sign me up**.
+- Your role is set from your talents (the tree with the most points); pick the other one if you play it anyway. Choose your battlegrounds, then **Sign me up**.
 - Queuers show in the list with their BGs, bracket, group size and tip. **Ask spot** sends a request; when picked you get an alert (with the tip, if any) and the invite is accepted for you.
 
 ## Where listings come from
 - **Que Me users**: a hidden `QueMeNet` channel, whispers and guild. All are realm-wide, so they work across layers.
-- **Group Finder**: battleground listings (and any listing whose title or comment mentions a BG), with the language filter set to every language. Press **Scan Group Finder**, or just search in the Group Finder yourself and Que Me reads the results.
+- **Group Finder**: battleground listings (and any listing whose title or comment mentions a BG), with the language filter set to every language. Que Me searches on its own, at most every 30 seconds, when you open or click around Find a Queuer and Be the Queuer (the game only allows a search right after a click). Press **Refresh** to search now, or search in the Group Finder yourself and Que Me reads the results.
 - **Chat**: posts in any public channel that mention a BG and queuing, in English, German, French, Spanish, Portuguese, Italian, Russian, Korean and Chinese. Non-addon players get a **Whisper** / **Invite** button.
 
 ## Leaderboard and profiles
@@ -53,7 +53,7 @@ The General tab shows your honor against the cap, honor gained this session and 
 `/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm bg` · `/qm bgtest` · `/qm bgsetup` · `/qm bgrestore` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm guild` · `/qm minimap`
 
 ## Tests
-`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. `lua5.1 tests/groupfinder_test.lua .` checks that delisted Group Finder players leave the list. It stubs the game API, so it is not a substitute for testing in game.
+`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. `lua5.1 tests/groupfinder_test.lua .` checks that delisted Group Finder players leave the list. `lua5.1 tests/queuer_test.lua .` checks specs from talents and that waiting players show before you start queuing. It stubs the game API, so it is not a substitute for testing in game.
 
 ## Known limits
 - Forever's patch notes say addon messages in custom channels were being re-enabled in Update 1. If your server still blocks them, `/qm status` shows "text mode": button presses then send hidden tagged text instead, and whispers still carry requests and picks.

@@ -356,7 +356,13 @@ function QM:StopHosting()
     self.hosting = false
     self.db.hostingAt = nil
     self.unlistedFull = nil
-    wipe(self.players)
+    -- Keep the players who are still waiting, so the list stays useful; drop
+    -- the ones who asked or were invited, since that was for this group.
+    for key, p in pairs(self.players) do
+        if p.applied or p.status == "applied" or p.status == "invited" or p.status == "joined" then
+            self.players[key] = nil
+        end
+    end
     self:Changed()
 end
 
@@ -377,9 +383,26 @@ function QM:StopSeeking()
     self:Changed()
 end
 
-function QM:Refresh()
+function QM:Refresh(quiet)
+    self.lastRefresh = time()
     self:Broadcast(self:Encode("REQ", UnitFactionGroup("player"), self:Bracket()), true)
-    if self.db.scanGroupFinder and self.ScanGroupFinder then self:ScanGroupFinder() end
+    if self.db.scanGroupFinder and self.ScanGroupFinder then self:ScanGroupFinder(quiet) end
+end
+
+-- The game only lets an addon search the Group Finder right after a click or a
+-- key press, so it can't search in the background. Instead Que Me searches
+-- quietly whenever you open or click around Find a Queuer / Be the Queuer,
+-- at most once every AUTO_REFRESH seconds.
+QM.AUTO_REFRESH = 30
+function QM:AutoRefresh()
+    if not self.db then return end
+    if self.lastRefresh and time() - self.lastRefresh < self.AUTO_REFRESH then return end
+    -- Don't replace a search the user is looking at in the Group Finder window.
+    for _, n in ipairs({ "LFGBrowseFrame", "LFGListFrame", "PVEFrame" }) do
+        local f = _G[n]
+        if f and f.IsShown and f:IsShown() then return end
+    end
+    self:Refresh(true)
 end
 
 -- Que Me player asks a queuer for a spot.
@@ -387,8 +410,9 @@ function QM:Apply(entry)
     if entry.source == "addon" then
         self.applied[entry.name] = { time = time(), status = "pending" }
         local _, classFile = UnitClass("player")
+        local spec, points = self:MySpec()
         self:Whisper(entry.name, self:Encode("APPLY", self.db.role, self.db.seekBGs, UnitLevel("player"), classFile,
-            self:Clean(self.db.seekNote, 60)))
+            self:Clean(self.db.seekNote, 60), spec or "", points or ""))
         self:Print("Asked " .. self:Short(entry.name) .. " for a queue spot.")
     else
         -- Not an addon user: send a normal whisper (button click, so it is allowed).

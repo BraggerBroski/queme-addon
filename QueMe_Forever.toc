@@ -11,6 +11,7 @@ Keywords.lua
 Core.lua
 Style.lua
 Comm.lua
+Spec.lua
 Stats.lua
 Sync.lua
 Gear.lua
@@ -24,4 +25,5 @@ BGTimers.lua
 Enemies.lua
 BGSetup.lua
 Honor.lua
+QueuerUI.lua
 UI.lua
