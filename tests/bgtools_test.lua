@@ -399,11 +399,33 @@ env.C_AreaPoiInfo = {
     GetAreaPOISecondsLeft = function() return 0 end,
 }
 BT:ScanNodes(1000)
-assert(BT.nodes[7] and BT.nodes[7].tex == "ab-stables-neutral", "seen via the AB map")
+assert(BT.nodes["n:Stables"] and BT.nodes["n:Stables"].tex == "ab-stables-neutral", "seen via the AB map")
 pics[7] = "ab-stables-contested-h"
 BT:OnSystemMessage("The Horde has assaulted the Stables!", "H", 1010)
 BT:ScanNodes(1010.2)
 local at = BT:ActiveTimers(1020)
 assert(#at == 1 and at[1].side == "H" and math.abs(at[1].left - 50.2) < 0.01, "AB timer running")
+
+-- Arathi Basin on Forever: each base state is a different marker id (from /qm bgdebug).
+BT:Reset("AB")
+local marker = { id = 1611, icon = 40 }
+env.C_Map.GetBestMapForUnit = function() return 1461 end
+env.C_AreaPoiInfo = {
+    GetAreaPOIForMap = function() return { marker.id, 1616 } end,
+    GetAreaPOIInfo = function(map, id)
+        if id == 1616 then return { name = "Blacksmith", textureIndex = 30 } end
+        return { name = "Stables", textureIndex = marker.icon }
+    end,
+    GetAreaPOISecondsLeft = function() return 0 end,
+}
+BT:ScanNodes(2000)
+marker.id, marker.icon = 1612, 39                       -- assaulted: new marker, new icon
+BT:OnSystemMessage("The Alliance has assaulted the Stables!", "A", 2010)
+BT:ScanNodes(2010.2)
+at = BT:ActiveTimers(2020)
+assert(#at == 1 and at[1].name == "Stables" and at[1].side == "A", "timer follows the base, not the marker")
+local count = 0
+for _ in pairs(BT.nodes) do count = count + 1 end
+assert(count == 2, "two bases followed, not one per marker: " .. count)
 
 print("BG TOOLS TESTS PASSED")

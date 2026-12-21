@@ -330,6 +330,19 @@ function BT:NodeMap()
     return maps[1] or maps[2], nil
 end
 
+-- Which base a marker is. Arathi Basin on WoW Forever swaps a base's marker for a
+-- different one (a new id) each time it is assaulted or taken, so a base is known
+-- by its name, else by where it sits on the map, and only then by the marker id.
+function BT.NodeKey(id, name, info)
+    if type(name) == "string" and name ~= "" then return "n:" .. name end
+    local pos = type(info) == "table" and QM.Plain(info.position)
+    local x, y = type(pos) == "table" and QM.Plain(pos.x), type(pos) == "table" and QM.Plain(pos.y)
+    if type(x) == "number" and type(y) == "number" then
+        return string.format("p:%.2f:%.2f", x, y)
+    end
+    return id
+end
+
 function BT:ScanNodes(t)
     if not (C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIInfo) then return end
     local map, ids = self:NodeMap()
@@ -342,7 +355,8 @@ function BT:ScanNodes(t)
         if pic then
             local left = C_AreaPoiInfo.GetAreaPOISecondsLeft and QM.Plain(C_AreaPoiInfo.GetAreaPOISecondsLeft(id))
             local name = QM.Plain(info.name)
-            local what = self:NodeChange(id, name, pic, t, self:SideFor(name, t), type(left) == "number" and left or nil)
+            local what = self:NodeChange(BT.NodeKey(id, name, info), name, pic, t, self:SideFor(name, t),
+                type(left) == "number" and left or nil)
             if what then changed = true end
         end
     end
