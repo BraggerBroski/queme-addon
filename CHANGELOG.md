@@ -1,5 +1,13 @@
 # Que Me
 
+## v0.5.5
+### New
+- **Honor per battleground in History.** Each battleground you finish now saves the honor you gained in it, the end-of-match bonus included (it keeps counting for 90 seconds after you leave, since the bonus can arrive late). History has an Honor column, hovering a game shows it, and the record at the top adds total honor and the average per game for the filter.
+- **Session honor per hour** on the General tab, always shown next to your honor: "Session: +1,240, 620 per hour". The per-hour figure starts after 5 minutes.
+
+### Fixed
+- **"Queued the group" raid warning over and over.** A queuer queued for two battlegrounds told the group again on every queue update, as the two queues took turns. Now it's said once per queue, when it starts. Players on this version also ignore repeats of the same message for 5 minutes, so the spam stops even while the queuer is on an older version.
+
 ## v0.5.4
 ### New
 - **Honor tracker** on the General tab: your honor against the 25,000 cap (with a warning when you're capped), honor gained since you logged in and per hour, and honorable kills today and lifetime.

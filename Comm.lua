@@ -221,8 +221,16 @@ function handlers.DECLINE(sender)
     QM:Changed()
 end
 
+-- Only the first "queued" for each battleground in a few minutes alerts: older
+-- versions of Que Me sent it again on every queue update.
+local QUEUED_QUIET = 300
+local queuedHeard = {}
 function handlers.QUEUED(sender, t)
-    QM:Notify(QM:Short(sender) .. " queued the group for " .. (t[2] or "a battleground") .. ".")
+    local key = sender .. "|" .. (t[2] or "")
+    local now = time()
+    if queuedHeard[key] and now - queuedHeard[key] < QUEUED_QUIET then return end
+    queuedHeard[key] = now
+    QM:Notify(QM:Short(sender) .. " queued the group for " .. ((t[2] and t[2] ~= "") and t[2] or "a battleground") .. ".")
 end
 
 function handlers.PROBE(sender, t, via)
