@@ -66,3 +66,18 @@ fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 assert(not QM.listings["lfg:Hal-Realm"], "group gone after empty BG search")
 
 print("GROUP FINDER TESTS PASSED")
+
+-- Class, level and role come from the leader's Group Finder info.
+env.C_LFGList.GetSearchResultLeaderInfo = function(id)
+  return ({ { classFilename = "PALADIN", level = 60, assignedRole = "HEALER" },
+            { classFilename = "ROGUE", level = 58, assignedRole = "DAMAGER" } })[id]
+end
+results = { solo("Ivy-Realm"), { leaderName = "Jon-Realm", name = "wsg q", comment = "", numMembers = 3, activityIDs = { 1 } } }
+fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+local ivy = QM.players["Ivy-Realm"]
+assert(ivy and ivy.class == "PALADIN" and ivy.level == 60 and ivy.role == "HEAL", "player class/level/role")
+assert(QM.listings["lfg:Jon-Realm"].class == "ROGUE", "group leader class")
+env.CLASS_ICON_TCOORDS = { PALADIN = { 0, 0.25, 0.5, 0.75 } }
+assert(QM:ClassLabel("PALADIN", "Ivy"):find("UI%-CharacterCreate%-Classes:14:14:0:0:256:256:0:64:128:192|t"), "icon")
+assert(QM:ClassLabel(nil, "Ivy") == "Ivy", "unknown class: plain name")
+print("GROUP FINDER CLASS TESTS PASSED")

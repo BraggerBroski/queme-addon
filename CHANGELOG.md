@@ -1,6 +1,9 @@
 # Que Me
 
 ## v0.5.1
+### New
+- **See the class of Group Finder players.** Players and groups found in the Group Finder now show a class icon and class-colored name, plus their level and role (Heal or DPS) when the Group Finder gives them, instead of "?". Players and queuers who use Que Me show their class icon too.
+
 ### Fixed
 - **Group Finder players now leave the list when they delist.** Before, a player picked up from the Group Finder stayed in your Players list (and groups stayed in Find a Queuer) as long as the game kept its old search results around. Now every new battleground search replaces the Group Finder entries with what is listed right now, anyone the game marks as delisted is removed straight away, and entries that no search has shown for 5 minutes (players) or 10 minutes (groups) drop off. Players you already invited stay. Searching another category, like dungeons, doesn't touch your battleground list.
 

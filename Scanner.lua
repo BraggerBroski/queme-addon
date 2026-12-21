@@ -236,6 +236,28 @@ local function resultActivityText(info)
     return table.concat(out, " "), ids
 end
 
+-- The leader's class, level and role from a Group Finder result. The call
+-- differs between clients, so try each known form.
+local ROLE_FROM_LFG = { HEALER = "HEAL", DAMAGER = "DPS", TANK = "DPS" }
+local function leaderInfo(id)
+    local L = C_LFGList
+    local ok, t
+    if L.GetSearchResultLeaderInfo then ok, t = pcall(L.GetSearchResultLeaderInfo, id) end
+    if not (ok and type(t) == "table") and L.GetSearchResultPlayerInfo then ok, t = pcall(L.GetSearchResultPlayerInfo, id, 1) end
+    if ok and type(t) == "table" then
+        local role = ROLE_FROM_LFG[t.assignedRole or ""]
+        if t.lfgRoles then
+            if t.lfgRoles.healer and not t.lfgRoles.dps and not t.lfgRoles.tank then role = "HEAL"
+            elseif not t.lfgRoles.healer and (t.lfgRoles.dps or t.lfgRoles.tank) then role = "DPS" end
+        end
+        return t.classFilename, t.level, role
+    end
+    if L.GetSearchResultMemberInfo then
+        local ok2, role, classFile = pcall(L.GetSearchResultMemberInfo, id, 1)
+        if ok2 then return classFile, nil, ROLE_FROM_LFG[role or ""] end
+    end
+end
+
 -- Drop Group Finder entries that are no longer listed. `keep` is the set of
 -- leader names still listed; entries not in it go. A player I already invited
 -- (or who joined) stays: they are past the Group Finder now.
@@ -295,6 +317,7 @@ function QM:ReadGroupFinderResults(fresh)
                 if fresh then self.lfgSeen[full] = now end
                 local seenAt = self.lfgSeen[full] or 0   -- never in a new search: skip
                 local members = info.numMembers or 1
+                local class, level, role = leaderInfo(id)
                 local intent = self:DetectIntent(lower or "")
                 -- A group (2+), or a post that offers to queue, is a queuer listing.
                 -- A solo "need a queue" post is a player looking for a queuer.
@@ -304,7 +327,7 @@ function QM:ReadGroupFinderResults(fresh)
                     -- Not in a new search for too long: it expired, don't bring it back.
                 elseif queuer and not self.listings["addon:" .. full] and not self:IsMe(full) then
                     self.listings["lfg:" .. full] = {
-                        source = "lfg", name = full, bgs = mask, cur = members, max = nil,
+                        source = "lfg", name = full, bgs = mask, cur = members, max = nil, class = class, level = level,
                         tip = tipFrom(lower or ""), note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120),
                         time = seenAt,
                     }
@@ -313,7 +336,8 @@ function QM:ReadGroupFinderResults(fresh)
                     local p = self.players[full]
                     if not p or (p.source == "lfg" and p.status == "lfg") then
                         self.players[full] = {
-                            name = full, source = "lfg", bgs = mask, role = "?", status = "lfg",
+                            name = full, source = "lfg", bgs = mask, role = role or "?", status = "lfg",
+                            class = class, level = level,
                             note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120), time = seenAt,
                         }
                         found = found + 1
