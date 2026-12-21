@@ -26,4 +26,5 @@ Enemies.lua
 BGSetup.lua
 Honor.lua
 QueuerUI.lua
+AchievementsUI.lua
 UI.lua

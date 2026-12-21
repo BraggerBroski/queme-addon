@@ -1,5 +1,20 @@
 # Que Me
 
+## v0.7.0
+### New
+- **Achievements tab.** Every achievement as a tile with its icon, what it takes, your progress bar ("1 / 25") or the day you unlocked it. Filter by All, General or a battleground. Picking a battleground shows your record there: games, wins, win rate and your best in one game (flag captures, bases assaulted, graveyards and towers...). The sidebar shows how many you have.
+- **30 new achievements, 52 in all.** Seven for each battleground:
+  - Warsong Gulch: Gulch Victor, Warsong Veteran (25 wins), Flag Runner, Hat Trick (3 caps in one game), Not on My Watch (5 returns), Gulch Butcher (10 killing blows), Ghost of the Gulch (win without dying).
+  - Arathi Basin: Basin Victor, Arathi Veteran, Assault!, Land Grab (3 bases assaulted), Hold the Line (3 defended), Basin Brawler, Field Hospital (top healer).
+  - Darkspear Islands: Island Victor, Darkspear Veteran, Islander (score an objective), Island Conqueror (5 in one game), Headhunter, Voodoo Fury (top damage), Untouchable Islander.
+  - Alterac Valley: Alterac Victor, Lord of the Valley (10 wins), Grave Robber, Tower Toppler, Bulwark (3 defended), Meat Grinder (100 HKs), Avalanche (500k damage).
+  - General: Conqueror (50 wins) and Warmonger (250 wins).
+- Que Me now reads your objective columns from the scoreboard (flag captures and returns, bases, graveyards and towers assaulted or defended), in any language, and keeps them in your history.
+- Battlegrounds already in your History count towards the new battleground achievements the first time you log in, so wins and killing blows carry over. Objective ones start from your next game.
+
+### Changed
+- The General tab's achievements card shows your latest unlocks and the ones you're closest to, a "Next up" line, and a See all button. Profiles show one row of achievement icons with the count beside it.
+
 ## v0.6.1
 ### Fixed
 - **Group Finder players still needed the Group Finder window open.** WoW Forever allows an addon only one protected action per click, and Que Me's search tried a second form after the first was refused, so the real search was always blocked. Que Me now makes one search, in the form Forever accepts, before anything else in the click. It also asks the game for the Group Finder categories at login (the window normally does this), and remembers the battleground category between sessions.

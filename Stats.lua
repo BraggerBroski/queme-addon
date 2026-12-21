@@ -246,7 +246,7 @@ function QM:CaptureScoreboard()
         end
     end
     self.hiddenScoreTries = nil
-    local rows = {}
+    local rows, myObj = {}, nil
     for i = 1, n do
         local r = readRow(i)
         if r then
@@ -259,6 +259,7 @@ function QM:CaptureScoreboard()
             r.f = tonumber(r.f) or 0
             r.hon = tonumber(r.hon)
             rows[#rows + 1] = r
+            if self:IsMe(r.n) and self.ReadObjectives then myObj = self:ReadObjectives(i, self:CurrentBGKey()) end
         end
     end
     if #rows < 2 then return end
@@ -271,6 +272,7 @@ function QM:CaptureScoreboard()
     m.t = m.t or self:Now()
     m.wit[me] = true
     m.mine = true
+    m.myObj = myObj or m.myObj   -- my flag captures, bases assaulted... (kept here only)
     self.lastMatch = fp
     if self.RecordMyMatch then self:RecordMyMatch(fp, m) end
     if self.AddHistory then self:AddHistory(fp, m) end

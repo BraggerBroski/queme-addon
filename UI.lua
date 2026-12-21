@@ -739,40 +739,31 @@ local function BuildGeneral(p)
     ui.gAchCount = Label(ac, "", "GameFontNormalSmall")
     ui.gAchCount:SetPoint("TOPRIGHT", -12, -9)
     ui.gAchCount:SetJustifyH("RIGHT")
-    local per = 11
+    local all = Button(ac, "See all", 80, 20)
+    all:SetPoint("RIGHT", ui.gAchCount, "LEFT", -10, 0)
+    all:SetScript("OnClick", function() QM:ShowTab("achievements") end)
+    -- One row: the latest unlocked, then the ones I'm closest to.
+    local per = 13
     local size, gap = 36, math.floor((CW - 24 - per * 36) / (per - 1))
     ui.gAch = {}
-    for i, a in ipairs(QM.ACHIEVEMENTS) do
+    for i = 1, per do
         local b = CreateFrame("Frame", nil, ac, QM.BACKDROP_TEMPLATE)
         b:SetSize(size, size)
-        b:SetPoint("TOPLEFT", 12 + ((i - 1) % per) * (size + gap), -30 - math.floor((i - 1) / per) * (size + 8))
+        b:SetPoint("TOPLEFT", 12 + (i - 1) * (size + gap), -32)
         QM:StyleCard(b, 1)
         b.tex = b:CreateTexture(nil, "ARTWORK")
         b.tex:SetPoint("TOPLEFT", 3, -3); b.tex:SetPoint("BOTTOMRIGHT", -3, 3)
-        b.tex:SetTexture("Interface\\Icons\\" .. a[4])
         b.tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-        b.a = a
         b:EnableMouse(true)
-        b:SetScript("OnEnter", function(self)
-            local A = QM.AchievementData()
-            local when = A and A.unlocked[self.a[1]]
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(self.a[2], when and 1 or 0.6, when and 0.82 or 0.6, when and 0 or 0.6)
-            GameTooltip:AddLine(self.a[3], 1, 1, 1, true)
-            if when then
-                GameTooltip:AddLine("Unlocked " .. date("%b %d", when), 0.2, 1, 0.6)
-            else
-                local cur, goal = QM:AchievementProgress(self.a), self.a[6]
-                if goal > 1 then
-                    local fmt = goal >= 1000 and QM:Num(cur) .. " / " .. QM:Num(goal) or (cur .. " / " .. goal)
-                    GameTooltip:AddLine("Progress: " .. fmt, 0.8, 0.8, 0.8)
-                end
-            end
-            GameTooltip:Show()
-        end)
+        b:SetScript("OnEnter", function(self) if self.a then QM:AchievementTooltip(self, self.a) end end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        b:SetScript("OnMouseUp", function() QM:ShowTab("achievements") end)
         ui.gAch[i] = b
     end
+    ui.gNext = Label(ac, "", "GameFontHighlightSmall")
+    ui.gNext:SetPoint("TOPLEFT", 12, -76)
+    ui.gNext:SetWidth(CW - 24)
+    ui.gNext:SetWordWrap(false)
     ui.gBests = Label(ac, "", "GameFontHighlightSmall")
     ui.gBests:SetPoint("BOTTOMLEFT", 12, 26)
     ui.gBests:SetWidth(CW - 24)
@@ -860,17 +851,37 @@ function QM:RefreshGeneral()
     lines[#lines + 1] = string.format("Queuers listed right now: %d  ·  Network: %s", self:CountListings(), self:NetworkStatus())
     ui.gStats:SetText(table.concat(lines, "\n"))
 
-    -- Achievements
+    -- Achievements: latest unlocked first, then the closest to unlocking.
     local A = self.AchievementData()
-    local n = 0
-    for _, b in ipairs(ui.gAch) do
-        local got = A and A.unlocked[b.a[1]]
-        if got then n = n + 1 end
-        b.tex:SetDesaturated(not got)
-        b.tex:SetAlpha(got and 1 or 0.35)
-        if got and b.SetBackdropBorderColor then b:SetBackdropBorderColor(1, 0.82, 0, 1) else QM:StyleCard(b, 1) end
+    local got, todo = {}, {}
+    for _, a in ipairs(self.ACHIEVEMENTS) do
+        if A and A.unlocked[a[1]] then got[#got + 1] = a else todo[#todo + 1] = a end
     end
-    ui.gAchCount:SetText(n .. " / " .. #ui.gAch .. " unlocked")
+    table.sort(got, function(x, y) return A.unlocked[x[1]] > A.unlocked[y[1]] end)
+    local frac = {}
+    for _, a in ipairs(todo) do frac[a] = self:AchievementFraction(a) end
+    table.sort(todo, function(x, y) return frac[x] > frac[y] end)
+    local nGot = math.min(#got, #ui.gAch - math.min(3, #todo))
+    for i, b in ipairs(ui.gAch) do
+        local a = i <= nGot and got[i] or todo[i - nGot]
+        local isGot = i <= nGot
+        b.a = a
+        if not a then b:Hide() else
+            b:Show()
+            b.tex:SetTexture("Interface\\Icons\\" .. a[4])
+            b.tex:SetDesaturated(not isGot)
+            b.tex:SetAlpha(isGot and 1 or 0.35)
+            if isGot and b.SetBackdropBorderColor then b:SetBackdropBorderColor(1, 0.82, 0, 1) else QM:StyleCard(b, 1) end
+        end
+    end
+    ui.gAchCount:SetText(#got .. " / " .. #self.ACHIEVEMENTS .. " unlocked")
+    local nxt = todo[1]
+    if nxt then
+        local p = self:AchievementProgressText(nxt)
+        ui.gNext:SetText("|cffffd100Next up:|r " .. nxt[2] .. "  |cffaaaaaa" .. nxt[3] .. (p and ("  (" .. p .. ")") or "") .. "|r")
+    else
+        ui.gNext:SetText("|cff33ff99Every achievement unlocked.|r")
+    end
 
     -- Honor and marks
     local H = self:HonorInfo()
@@ -972,12 +983,13 @@ end
 ------------------------------------------------------------------------
 -- Sidebar tabs: key, label, icon, one-line description shown above the panel.
 local TABS = {
-    { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and achievements." },
+    { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week, achievements and honor." },
     { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Not at a battlemaster? Get queued by someone who is." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
     { "group", "My Group", "Interface\\Icons\\Ability_Warrior_RallyingCry", "Your group, the queue, and rating your teammates." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
     { "history", "History", "Interface\\Icons\\INV_Scroll_03", "Every battleground you've played. Click one to see its scoreboard." },
+    { "achievements", "Achievements", "Interface\\Icons\\INV_Jewelry_Talisman_07", "Every achievement, with your progress. Each battleground has its own." },
     { "profile", "Profiles", "Interface\\Icons\\INV_Chest_Plate06", "Records, reputation and gear. Click any player in a list to open theirs." },
     { "bgtools", "BG Tools", "Interface\\Icons\\INV_Misc_PocketWatch_01", "Timers, enemy frames and battleground settings." },
     { "options", "Options", "Interface\\Icons\\INV_Misc_Gear_01", "Settings, and how Que Me works." },
@@ -1133,6 +1145,7 @@ function QM:InitUI()
     QM:BuildGroupPanel(ui.panels.group)
     BuildBoard(ui.panels.board)
     BuildHistory(ui.panels.history)
+    QM:BuildAchievementsPanel(ui.panels.achievements)
     QM:BuildProfilePanel(ui.panels.profile)
     BuildBGTools(ui.panels.bgtools)
     BuildOptions(ui.panels.options)
@@ -1168,6 +1181,10 @@ function QM:RefreshSidebar()
     local gn = 0
     if g then for _ in pairs(g.members) do gn = gn + 1 end end
     ui.tabs.group.badge:SetText(g and ("|cff33ff99" .. (gn + 1) .. "|r") or "")
+    local A = self.AchievementData and self.AchievementData()
+    local nAch = 0
+    if A then for _ in pairs(A.unlocked) do nAch = nAch + 1 end end
+    ui.tabs.achievements.badge:SetText("|cffaaaaaa" .. nAch .. "/" .. #self.ACHIEVEMENTS .. "|r")
 
     local lines = {}
     if self.hosting then lines[#lines + 1] = "|cff33ff99*|r Queuing (" .. self:GroupSize() .. "/" .. (self.db.hostMax or 5) .. ")" end
@@ -1210,6 +1227,8 @@ function QM:RefreshUI()
         self:RefreshGroupPanel()
     elseif ui.tab == "history" then
         self:RefreshHistory()
+    elseif ui.tab == "achievements" then
+        self:RefreshAchievementsPanel()
     elseif ui.tab == "board" then
         for _, b in ipairs(ui.boardBtns) do b:SetText(b.def[3](db.board[b.def[1]])) end
         local tiles = ui.boardView ~= "list"
