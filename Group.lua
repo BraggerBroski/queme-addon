@@ -128,13 +128,13 @@ function QM:IsGroupFull()
 end
 
 -- Called from BroadcastListing. Returns true when the listing should not go out.
-function QM:HoldListingWhenFull()
+function QM:HoldListingWhenFull(fromClick)
     -- In a battleground the raid is the whole team; nobody can join mid-match anyway.
     if inPvP() then return true end
     if self:IsGroupFull() then
         if not self.unlistedFull then
             self.unlistedFull = true
-            self:Broadcast("UNLIST", true)
+            self:Broadcast("UNLIST", fromClick)
             local msg = "Your group is full, so your Que Me listing is down. It comes back if a spot opens."
             if self:IsListedInGroupFinder() then
                 msg = msg .. " You're still listed in the Group Finder: open it and remove your listing."

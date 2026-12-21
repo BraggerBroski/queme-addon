@@ -98,7 +98,9 @@ function QM:Broadcast(msg, fromClick)
         self:SendAddon(msg, "CHANNEL", id)
     end
     if IsInGuild() then self:SendAddon(msg, "GUILD") end
-    if id and fromClick and self.channelWorks ~= true and self:ClaimProtected() then
+    -- Plain chat in a channel is protected: only from a click or typed command,
+    -- never from an event or timer (Interface action blocked).
+    if id and self:InClick(fromClick) and self.channelWorks ~= true and self:ClaimProtected() then
         pcall(SendChatMessage, self.TEXT_TAG .. msg, "CHANNEL", nil, id)
     end
 end
@@ -106,7 +108,7 @@ end
 function QM:BroadcastListing(fromClick)
     if not self.hosting then return end
     self.db.hostingAt = time()
-    if self.HoldListingWhenFull and self:HoldListingWhenFull() then return end
+    if self.HoldListingWhenFull and self:HoldListingWhenFull(fromClick) then return end
     self:Broadcast(self:ListMessage(), fromClick)
 end
 

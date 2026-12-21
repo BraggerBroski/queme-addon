@@ -1,5 +1,9 @@
 # Que Me
 
+## v0.7.4
+### Fixed
+- **"Interface action blocked" when your queue group filled up.** Taking your Que Me listing down when the group was full sent hidden text to the Que Me channel from the group-change event, which the game only allows from a click. Que Me now never sends channel text, or searches the Group Finder, from an event or timer, whatever path it takes there. Clicks and typed commands still can.
+
 ## v0.7.3
 ### Fixed
 - **Clicking or shift-clicking a base timer didn't post to chat.** If the game refused the post, Que Me dropped it without a word. Now, when the game blocks addon chat (it can during a battleground), the callout goes into your chat box already set to battleground chat, so pressing Enter sends it. Timer rows also no longer start a drag when the mouse moves a little during a click, which ate the click. Move the bar with Options, Move bars, or by its top edge.

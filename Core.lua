@@ -111,13 +111,23 @@ local function recordError(label, err)
 end
 QM.RecordError = recordError
 
+-- QM.handlerDepth > 0 while an event, timer or hook runs: never a click, so
+-- nothing protected (channel text) may be sent from there.
+QM.handlerDepth = 0
 function QM.Safe(label, fn)
     local function handler(err) recordError(label, err); return err end
     return function(...)
         local n, args = select("#", ...), { ... }
+        QM.handlerDepth = QM.handlerDepth + 1
         local ok, a, b, c, d = xpcall(function() return fn(unpack(args, 1, n)) end, handler)
+        QM.handlerDepth = QM.handlerDepth - 1
         if ok then return a, b, c, d end
     end
+end
+
+-- True only when this code runs from a click or a typed command.
+function QM:InClick(fromClick)
+    return fromClick and self.handlerDepth == 0 and true or false
 end
 
 -- WoW Forever allows one protected action (Group Finder search, channel text)
