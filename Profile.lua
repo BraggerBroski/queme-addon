@@ -361,7 +361,8 @@ function QM:BuildProfilePanel(p)
     pf.achText:SetPoint("TOPRIGHT", -10, -9)
     pf.achText:SetJustifyH("RIGHT")
     pf.achIcons = {}
-    for i = 1, #QM.ACHIEVEMENTS do
+    -- One row of icons; the count on the right covers the rest.
+    for i = 1, math.min(#QM.ACHIEVEMENTS, math.floor((RW - 20) / 15)) do
         local b = CreateFrame("Frame", nil, aw)
         b:SetSize(14, 14)
         b:SetPoint("TOPLEFT", 10 + (i - 1) * 15, -25)

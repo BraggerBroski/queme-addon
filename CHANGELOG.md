@@ -2,9 +2,21 @@
 
 ## v0.7.0
 ### New
+- **Achievements tab.** Every achievement as a tile with its icon, what it takes, your progress bar ("1 / 25") or the day you unlocked it. Filter by All, General or a battleground. Picking a battleground shows your record there: games, wins, win rate and your best in one game (flag captures, bases assaulted, graveyards and towers...). The sidebar shows how many you have.
+- **30 new achievements, 52 in all.** Seven for each battleground:
+  - Warsong Gulch: Gulch Victor, Warsong Veteran (25 wins), Flag Runner, Hat Trick (3 caps in one game), Not on My Watch (5 returns), Gulch Butcher (10 killing blows), Ghost of the Gulch (win without dying).
+  - Arathi Basin: Basin Victor, Arathi Veteran, Assault!, Land Grab (3 bases assaulted), Hold the Line (3 defended), Basin Brawler, Field Hospital (top healer).
+  - Darkspear Islands: Island Victor, Darkspear Veteran, Islander (score an objective), Island Conqueror (5 in one game), Headhunter, Voodoo Fury (top damage), Untouchable Islander.
+  - Alterac Valley: Alterac Victor, Lord of the Valley (10 wins), Grave Robber, Tower Toppler, Bulwark (3 defended), Meat Grinder (100 HKs), Avalanche (500k damage).
+  - General: Conqueror (50 wins) and Warmonger (250 wins).
+- Que Me now reads your objective columns from the scoreboard (flag captures and returns, bases, graveyards and towers assaulted or defended), in any language, and keeps them in your history.
+- Battlegrounds already in your History count towards the new battleground achievements the first time you log in, so wins and killing blows carry over. Objective ones start from your next game.
 - **Welcome guide.** The first time Que Me loads, a one-page guide explains Be the Queuer and Find a Queuer, with buttons straight to either. Open it again from Options or with `/qm welcome`.
 - **Version check.** Que Me tells your group which version it runs when someone joins, and says it on the hidden channel when you log in. If a group member has a newer Que Me, you get one line in chat and the window shows "v0.7.x is out" next to your version. Outside your group it takes two different players with the newer version, so one person can't fake it. `/qm version` lists the versions Que Me has heard.
 - **More options:** turn the raid-warning alerts off (chat and sound still come), and turn off the automatic Group Finder search when you open Find a Queuer or Be the Queuer. The sound option now also covers the window flash.
+
+### Changed
+- The General tab's achievements card shows your latest unlocks and the ones you're closest to, a "Next up" line, and a See all button. Profiles show one row of achievement icons with the count beside it.
 
 ### Fixed
 - **Stability in battlegrounds and combat.** Every Que Me event handler, timer, tooltip line and right-click menu entry now runs behind an error guard. If the game hands Que Me something it can't read (a hidden "secret" value in a battleground, a unit that just left), that one update is skipped instead of breaking the rest of Que Me or popping an error every quarter second. Que Me says so once in chat, and `/qm errors` (or Options, Show errors) lists what happened for a bug report.

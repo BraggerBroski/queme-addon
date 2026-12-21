@@ -28,6 +28,7 @@ function QM:AddHistory(fp, m)
         dmg = mine.dmg or 0, heal = mine.heal or 0, kb = mine.kb or 0, hk = mine.hk or 0, d = mine.d or 0,
         n = n, rd = rankDmg, rh = rankHeal, class = mine.c,
         honor = mine.hon and mine.hon > 0 and math.floor(mine.hon) or nil,   -- the scoreboard's count
+        obj = m.myObj,   -- my objective columns, when the game shows them
     }
     -- Honor actually gained in this battleground, end-of-match bonus included,
     -- is filled in as it arrives (see Honor.lua).
