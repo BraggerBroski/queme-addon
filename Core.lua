@@ -491,13 +491,22 @@ end
 function events:UPDATE_BATTLEFIELD_STATUS()
     if not QM.hosting or not GetBattlefieldStatus then return end
     local maxId = (GetMaxBattlefieldID and GetMaxBattlefieldID()) or (MAX_BATTLEFIELD_QUEUES or 3)
+    -- Tell the group once per queue: when a slot turns "queued", not on every
+    -- status update while it stays queued (two queues used to take turns and
+    -- send it again and again).
+    QM.queuedSlots = QM.queuedSlots or {}
     for i = 1, maxId do
         local status, mapName = GetBattlefieldStatus(i)
-        if status == "queued" and QM.lastQueued ~= mapName then
-            QM.lastQueued = mapName
-            if IsInGroup() then
-                QM:SendAddon(QM:Encode("QUEUED", QM:Clean(mapName, 40)), IsInRaid() and "RAID" or "PARTY")
+        status, mapName = QM.Plain(status), QM.Plain(mapName)
+        if status == "queued" then
+            if not QM.queuedSlots[i] then
+                QM.queuedSlots[i] = mapName or true
+                if IsInGroup() then
+                    QM:SendAddon(QM:Encode("QUEUED", QM:Clean(mapName or "", 40)), IsInRaid() and "RAID" or "PARTY")
+                end
             end
+        elseif status ~= nil then
+            QM.queuedSlots[i] = nil
         end
     end
 end

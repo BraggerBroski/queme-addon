@@ -295,6 +295,32 @@ do
   assert(sum.honor == 800 and sum.honorGames == 2)
 end
 
+-- "Queued" goes to the group once per queue, and alerts once.
+do
+  local sent, notes = {}, 0
+  local origSend, origNotify = QM.SendAddon, QM.Notify
+  QM.SendAddon = function(_, msg) sent[#sent + 1] = msg end
+  QM.Notify = function() notes = notes + 1 end
+  QM.hosting = true
+  env.IsInGroup = function() return true end
+  env.IsInRaid = function() return false end
+  env.GetMaxBattlefieldID = function() return 2 end
+  local st = { "queued", "queued" }
+  env.GetBattlefieldStatus = function(i) return st[i], i == 1 and "Warsong Gulch" or "Arathi Basin" end
+  local function fire() for _, f in ipairs(A.frames) do if f.events.UPDATE_BATTLEFIELD_STATUS and f.scripts.OnEvent then f.scripts.OnEvent(f, "UPDATE_BATTLEFIELD_STATUS") end end end
+  for _ = 1, 5 do fire() end
+  assert(#sent == 2, "once per queue, sent " .. #sent)
+  st[1] = "none"; fire(); st[1] = "queued"; fire()
+  assert(#sent == 3, "queued again after leaving the queue")
+  QM.queuedSlots = nil
+  QM.SendAddon = origSend
+  for _ = 1, 4 do QM:HandleMessage(QM:Encode("QUEUED", "Warsong Gulch"), "Bob-Realm", "PARTY") end
+  QM:HandleMessage(QM:Encode("QUEUED", "Arathi Basin"), "Bob-Realm", "PARTY")
+  assert(notes == 2, "one alert per battleground, got " .. notes)
+  QM.Notify, QM.hosting = origNotify, nil
+  env.GetBattlefieldStatus = function() return "none" end
+end
+
 -- Tab targets enemy players only, in battlegrounds only, never in combat.
 do
   local over = {}
