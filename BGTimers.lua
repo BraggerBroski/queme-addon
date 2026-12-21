@@ -1,0 +1,679 @@
+-- Que Me: battleground timers. Countdowns on bases being taken, who is carrying a
+-- flag, a win prediction from the score, and how long you have to enter a queue
+-- that popped. Nothing here reads chat text for words, so it works in every
+-- language: bases are followed on the map, and names are matched against the
+-- scoreboard.
+local _, ns = ...
+local QM = ns.QM
+
+local BT = {}
+QM.BT = BT
+
+-- Seconds a contested base takes to flip. Darkspear Islands starts at a guess and
+-- learns the real time from the first base it sees taken.
+BT.CAPTURE = { AB = 60, AV = 240, DI = 60 }
+-- Resources per second by bases held, where known (Arathi Basin: 10 every 12, 9, 6
+-- and 3 seconds, then 30 a second with all five). Other battlegrounds learn theirs.
+BT.RATES = { AB = { [0] = 0, 10 / 12, 10 / 9, 10 / 6, 10 / 3, 30 } }
+BT.NODES = { AB = 5, DI = 4 }
+BT.FLAG_DROP_RETURN = 10        -- a dropped flag goes home on its own after this long
+
+BT.nodes = {}                   -- poi id -> node
+BT.sides = {}                   -- "A" / "H" -> score tracking
+BT.flags = {}                   -- WSG: flag owner side -> { state, by, t }
+BT.carriers = {}                -- name key -> { side, t }
+BT.recent = {}                  -- recent battleground system messages
+BT.popMax = {}                  -- queue index -> longest time-to-enter seen
+
+local function now() return GetTime and GetTime() or time() end
+BT.now = now
+
+local function other(side) return side == "A" and "H" or (side == "H" and "A" or nil) end
+BT.Other = other
+
+local function learn()
+    local db = QM.db
+    if not db then return { rates = {}, cap = {}, tex = {} } end
+    db.bgLearn = db.bgLearn or {}
+    local L = db.bgLearn
+    L.rates, L.cap, L.tex = L.rates or {}, L.cap or {}, L.tex or {}
+    return L
+end
+BT.Learned = learn
+
+------------------------------------------------------------------------
+-- Score
+------------------------------------------------------------------------
+
+-- Read "Bases: 3  Resources: 1200/2000" (in any language) into numbers. The
+-- "a/b" pair is the score; any other number is the bases held.
+function BT.ParseScore(text)
+    if type(text) ~= "string" then return nil end
+    local t = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
+    t = t:gsub("(%d)[,%.' \194\160](%d%d%d)%f[%D]", "%1%2")    -- thousands separators
+    local s, m = t:match("(%d+)%s*/%s*(%d+)")
+    if not s then return nil end
+    local rest = t:gsub("%d+%s*/%s*%d+", "", 1)
+    return { score = tonumber(s), max = tonumber(m), bases = tonumber(rest:match("(%d+)")) }
+end
+
+local function hasWord(text, word)
+    return type(text) == "string" and type(word) == "string" and word ~= "" and text:find(word, 1, true) ~= nil
+end
+
+-- The two team scores from the score display at the top of the screen.
+function BT:ReadScores()
+    local W = C_UIWidgetManager
+    if not (W and W.GetAllWidgetsBySetID and W.GetTopCenterWidgetSetID) then return nil end
+    local ok, setID = pcall(W.GetTopCenterWidgetSetID)
+    local list = ok and setID and W.GetAllWidgetsBySetID(setID)
+    if not list then return nil end
+    local found = {}
+    for i, w in ipairs(list) do
+        local info = W.GetIconAndTextWidgetVisualizationInfo and W.GetIconAndTextWidgetVisualizationInfo(w.widgetID)
+        if info and info.shownState ~= 0 and info.text then
+            local p = BT.ParseScore(info.text)
+            if p then
+                p.order = info.orderIndex or info.layoutIndex or i
+                p.tip = (info.tooltip or "") .. " " .. info.text
+                found[#found + 1] = p
+            end
+        end
+        local bar = W.GetDoubleStatusBarWidgetVisualizationInfo and W.GetDoubleStatusBarWidgetVisualizationInfo(w.widgetID)
+        if bar and bar.shownState ~= 0 and bar.leftBarMax and bar.leftBarMax > 0 then
+            return { A = { score = bar.leftBarValue or 0, max = bar.leftBarMax },
+                     H = { score = bar.rightBarValue or 0, max = bar.rightBarMax or bar.leftBarMax } }
+        end
+    end
+    return BT.AssignSides(found)
+end
+
+-- Which score is whose: by the faction name in the text or tooltip, else the left
+-- one (first) is the Alliance.
+function BT.AssignSides(found)
+    if #found < 2 then return nil end
+    table.sort(found, function(a, b) return a.order < b.order end)
+    local out = {}
+    for _, p in ipairs(found) do
+        if hasWord(p.tip, FACTION_HORDE) and not out.H then out.H = p
+        elseif hasWord(p.tip, FACTION_ALLIANCE) and not out.A then out.A = p end
+    end
+    for _, p in ipairs(found) do
+        if out.A ~= p and out.H ~= p then
+            if not out.A then out.A = p elseif not out.H then out.H = p end
+        end
+    end
+    if not (out.A and out.H) then return nil end
+    return out
+end
+
+-- Track how fast each side scores. A rate is measured between two score ticks
+-- with the same bases held, and remembered per battleground and base count.
+function BT:Observe(side, p, t, bg)
+    local s = self.sides[side]
+    if not s then s = {}; self.sides[side] = s end
+    if s.score and p.score < s.score then wipe(s) end           -- a new game
+    if s.score and p.score > s.score then
+        if s.t and s.basesAtT == p.bases and s.bases == p.bases then
+            local dt, d = t - s.t, p.score - s.score
+            if dt > 0.5 and dt < 60 then
+                local r = d / dt
+                s.rate = s.rate and (s.rate * 0.5 + r * 0.5) or r
+                if bg and p.bases then
+                    local L = learn()
+                    L.rates[bg] = L.rates[bg] or {}
+                    local old = L.rates[bg][p.bases]
+                    L.rates[bg][p.bases] = old and (old * 0.7 + r * 0.3) or r
+                end
+            end
+        end
+        s.t, s.basesAtT = t, p.bases
+    end
+    if p.bases ~= s.bases then s.rate = nil end
+    s.score, s.bases, s.max = p.score, p.bases, p.max
+end
+
+-- Points per second for a side holding this many bases.
+function BT:RateFor(bg, bases, measured)
+    if measured then return measured end
+    if bases == 0 then return 0 end
+    if not bases then return nil end
+    local known = BT.RATES[bg]
+    if known and known[bases] then return known[bases] end
+    local L = learn().rates[bg]
+    return L and L[bases]
+end
+
+-- Who reaches max first, when, and the final score.
+function BT.Predict(a, ra, h, rh, max)
+    if not (a and h and max and ra and rh) then return nil end
+    local function eta(s, r)
+        if s >= max then return 0 end
+        if r <= 0 then return math.huge end
+        return (max - s) / r
+    end
+    local ta, th = eta(a, ra), eta(h, rh)
+    if ta == math.huge and th == math.huge then return nil end
+    local t = math.min(ta, th)
+    local winner = ta <= th and "A" or "H"
+    return { winner = winner, t = t,
+        a = winner == "A" and max or math.min(max, math.floor(a + ra * t)),
+        h = winner == "H" and max or math.min(max, math.floor(h + rh * t)) }
+end
+
+-- The fewest bases my side must hold (the rest going to them) to win from here.
+function BT:BasesToWin(bg, mine, theirs, max)
+    local total = BT.NODES[bg]
+    if not total then return nil end
+    for k = 0, total do
+        local rm, rt = self:RateFor(bg, k), self:RateFor(bg, total - k)
+        if rm and rt then
+            local p = BT.Predict(mine, rm, theirs, rt, max)
+            if p and p.winner == "A" then return k end
+        end
+    end
+    return nil
+end
+
+function BT:UpdateScores(t)
+    local sc = self:ReadScores()
+    self.score = sc
+    if not sc then return end
+    local bg = self.bg
+    -- A Warsong Gulch capture shows up as a score change: both flags go home.
+    if bg == "WSG" and self.lastFlagScore and (sc.A.score ~= self.lastFlagScore.A or sc.H.score ~= self.lastFlagScore.H) then
+        self:ResetFlags()
+    end
+    self.lastFlagScore = { A = sc.A.score, H = sc.H.score }
+    if (sc.A.max or 0) < 100 then self.prediction = nil; return end   -- flags, not resources
+    self:Observe("A", sc.A, t, bg)
+    self:Observe("H", sc.H, t, bg)
+    local ra = self:RateFor(bg, sc.A.bases, self.sides.A.rate)
+    local rh = self:RateFor(bg, sc.H.bases, self.sides.H.rate)
+    self.prediction = BT.Predict(sc.A.score, ra, sc.H.score, rh, sc.A.max)
+    if self.prediction then
+        local me = self:MySide()
+        local mine, theirs = sc[me], sc[other(me)]
+        self.prediction.need = mine and theirs and self:BasesToWin(bg, mine.score, theirs.score, sc.A.max)
+    end
+end
+
+------------------------------------------------------------------------
+-- Bases
+--
+-- Each base is a map marker whose picture changes when it is assaulted, taken
+-- or defended. A change starts a countdown unless it ends one: back to the
+-- picture it had before (defended), or the same side again or the capture time
+-- up (taken). Pictures seen at the end of a capture are remembered, so a later
+-- change straight to one of them (an Alterac mine, say) starts no countdown.
+------------------------------------------------------------------------
+function BT:CaptureTime(bg)
+    local L = learn().cap
+    return L[bg] or BT.CAPTURE[bg] or 60
+end
+
+local function texInfo(bg, tex)
+    local L = learn().tex
+    return L[bg] and L[bg][tex]
+end
+
+local function learnTex(bg, tex, kind, side)
+    if not (bg and tex) then return end
+    local L = learn().tex
+    L[bg] = L[bg] or {}
+    local cur = L[bg][tex]
+    if cur and cur.kind == "held" and kind == "contested" then return end
+    L[bg][tex] = { kind = kind, side = side or (cur and cur.side) }
+end
+
+-- A base's picture changed. side is who did it, when known. Returns what happened.
+function BT:NodeChange(id, name, tex, t, side, secondsLeft)
+    local bg = self.bg
+    local n = self.nodes[id]
+    if not n then
+        n = { name = name, tex = tex }
+        self.nodes[id] = n
+        local info = texInfo(bg, tex)
+        if secondsLeft and secondsLeft > 0 then
+            n.start, n.dur, n.side = t - (self:CaptureTime(bg) - secondsLeft), self:CaptureTime(bg), info and info.side
+        end
+        return "seen"
+    end
+    n.name = name or n.name
+    if secondsLeft and secondsLeft > 0 and n.start then
+        n.start = t - (n.dur - secondsLeft)    -- the game knows better than our clock
+    end
+    if n.tex == tex then return nil end
+    local old = n.tex
+    n.tex = tex
+    local info = texInfo(bg, tex)
+    side = side or (info and info.side)
+    if n.start then
+        local elapsed = t - n.start
+        if tex == n.before then
+            n.start = nil
+            return "defended"
+        end
+        if (side and side == n.side) or math.abs(elapsed - n.dur) <= 3 then
+            local by = n.side or side
+            n.start = nil
+            learnTex(bg, tex, "held", by)
+            if side and side == n.side and elapsed > 10 and elapsed < 400 and not BT.CAPTURE_FIXED[bg] then
+                learn().cap[bg] = math.floor(elapsed + 0.5)
+            end
+            return "captured", by
+        end
+        if info and info.kind == "held" then
+            n.start = nil
+            return "taken", side
+        end
+        n.start, n.side = t, side or other(n.side)
+        learnTex(bg, tex, "contested", n.side)
+        return "assaulted", n.side
+    end
+    if info and info.kind == "held" then return "taken", side end
+    n.start, n.dur, n.side, n.before = t, self:CaptureTime(bg), side, old
+    learnTex(bg, tex, "contested", side)
+    return "assaulted", side
+end
+BT.CAPTURE_FIXED = { AB = true, AV = true }
+
+-- Who caused the newest base change: a system message naming the base, else any
+-- message from one side a moment ago.
+function BT:SideFor(name, t)
+    local best
+    for i = #self.recent, 1, -1 do
+        local m = self.recent[i]
+        if t - m.t > 3 then break end
+        if m.side and name and name ~= "" and m.msg:lower():find(name:lower(), 1, true) then return m.side end
+        if not best and m.side and t - m.t <= 1 then best = m.side end
+    end
+    return best
+end
+
+function BT:ScanNodes(t)
+    if not (C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap and C_Map and C_Map.GetBestMapForUnit) then return end
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map then return end
+    local ids = C_AreaPoiInfo.GetAreaPOIForMap(map)
+    if not ids then return end
+    local changed
+    for _, id in ipairs(ids) do
+        local info = C_AreaPoiInfo.GetAreaPOIInfo(map, id)
+        if info and info.textureIndex then
+            local left = C_AreaPoiInfo.GetAreaPOISecondsLeft and C_AreaPoiInfo.GetAreaPOISecondsLeft(id)
+            local name = info.name
+            local what = self:NodeChange(id, name, info.textureIndex, t, self:SideFor(name, t), left)
+            if what then changed = true end
+        end
+    end
+    return changed
+end
+
+-- Bases counting down, soonest first.
+function BT:ActiveTimers(t)
+    local out = {}
+    for id, n in pairs(self.nodes) do
+        if n.start then
+            local left = n.dur - (t - n.start)
+            if left < -10 then
+                n.start = nil              -- missed the flip; let it go
+            else
+                out[#out + 1] = { id = id, name = n.name or "?", side = n.side, left = math.max(0, left), dur = n.dur }
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.left < b.left end)
+    return out
+end
+
+------------------------------------------------------------------------
+-- Flags
+--
+-- A battleground message that names a player means they picked a flag up,
+-- dropped it, captured it or returned one. Warsong Gulch keeps a little state
+-- per flag to tell those apart; Darkspear Islands' single flag just toggles.
+------------------------------------------------------------------------
+function BT:ResetFlags()
+    wipe(self.carriers)
+    self.flags.A = { state = "base" }
+    self.flags.H = { state = "base" }
+end
+
+-- p: roster entry { key, name, side, class }. side of the flag = owner.
+function BT:FlagEvent(p, t)
+    if self.bg == "DI" then
+        if self.carriers[p.key] then self.carriers[p.key] = nil
+        else wipe(self.carriers); self.carriers[p.key] = { side = p.side, t = t } end
+        return
+    end
+    if self.bg ~= "WSG" then return end
+    local theirFlag, ownFlag = other(p.side), p.side
+    self.flags[theirFlag] = self.flags[theirFlag] or { state = "base" }
+    self.flags[ownFlag] = self.flags[ownFlag] or { state = "base" }
+    if self.carriers[p.key] then
+        -- They had it: dropped (a capture also resets both flags from the score).
+        self.carriers[p.key] = nil
+        self.flags[theirFlag] = { state = "dropped", t = t }
+    elseif self.flags[ownFlag].state == "dropped" and t - (self.flags[ownFlag].t or 0) <= BT.FLAG_DROP_RETURN then
+        self.flags[ownFlag] = { state = "base" }   -- returned their own flag
+    else
+        for k, c in pairs(self.carriers) do if c.side == p.side then self.carriers[k] = nil end end
+        self.carriers[p.key] = { side = p.side, t = t }
+        self.flags[theirFlag] = { state = "carried", by = p.key, t = t }
+    end
+end
+
+function BT:OnSystemMessage(msg, side, t)
+    self.recent[#self.recent + 1] = { msg = msg or "", side = side, t = t }
+    while #self.recent > 20 do table.remove(self.recent, 1) end
+    if (self.bg ~= "WSG" and self.bg ~= "DI") or not QM.BGPlayerIn then return end
+    local p = QM:BGPlayerIn(msg)
+    if p then self:FlagEvent(p, t) end
+end
+
+------------------------------------------------------------------------
+-- State
+------------------------------------------------------------------------
+function BT:MySide()
+    local f = GetBattlefieldArenaFaction and GetBattlefieldArenaFaction()
+    if f == 0 then return "H" elseif f == 1 then return "A" end
+    return UnitFactionGroup("player") == "Horde" and "H" or "A"
+end
+
+function BT:Reset(bg)
+    self.bg = bg
+    wipe(self.nodes); wipe(self.sides); wipe(self.recent)
+    self.score, self.prediction, self.lastFlagScore = nil, nil, nil
+    self:ResetFlags()
+end
+
+-- Queues that popped: name and seconds left to enter.
+function BT:PoppedQueues()
+    local out = {}
+    if not GetBattlefieldStatus then return out end
+    local maxId = (GetMaxBattlefieldID and GetMaxBattlefieldID()) or (MAX_BATTLEFIELD_QUEUES or 3)
+    for i = 1, maxId do
+        local status, mapName = GetBattlefieldStatus(i)
+        if status == "confirm" then
+            local left = GetBattlefieldPortExpiration and GetBattlefieldPortExpiration(i)
+            if left and left > 1000 then left = left / 1000 end   -- some clients give milliseconds
+            BT.popMax[i] = math.max(BT.popMax[i] or 0, left or 0)
+            out[#out + 1] = { name = mapName or "Battleground", left = left or 0, dur = BT.popMax[i] }
+        else
+            BT.popMax[i] = nil
+        end
+    end
+    return out
+end
+
+function BT:Tick()
+    if not QM.db then return end
+    local t = now()
+    local bg = QM.CurrentBGKey and QM:CurrentBGKey()
+    if bg ~= self.bg then self:Reset(bg) end
+    if bg then
+        if QM.db.bgTimers then self:ScanNodes(t) end
+        if QM.db.bgPredict or bg == "WSG" then self:UpdateScores(t) end
+        for side, f in pairs(self.flags) do
+            if f.state == "dropped" and t - (f.t or 0) > BT.FLAG_DROP_RETURN then self.flags[side] = { state = "base" } end
+        end
+    end
+    if QM.RefreshBGBar then QM:RefreshBGBar(t) end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "AREA_POIS_UPDATED", "UPDATE_UI_WIDGET",
+    "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "UPDATE_BATTLEFIELD_STATUS" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, event, msg)
+    if not QM.db then return end
+    if event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" then BT:OnSystemMessage(msg, "A", now())
+    elseif event == "CHAT_MSG_BG_SYSTEM_HORDE" then BT:OnSystemMessage(msg, "H", now())
+    elseif event == "CHAT_MSG_BG_SYSTEM_NEUTRAL" then BT:OnSystemMessage(msg, nil, now()) end
+    -- Let the map catch up with the message, then look.
+    if C_Timer then C_Timer.After(0.2, function() BT:Tick() end) end
+end)
+if C_Timer and C_Timer.NewTicker then
+    C_Timer.NewTicker(1, function()
+        local _, instanceType = GetInstanceInfo()
+        if instanceType == "pvp" or BT.bg or (QM.db and QM.db.bgQueuePop and #BT:PoppedQueues() > 0) or BT.shown or BT.preview then
+            BT:Tick()
+        end
+    end)
+end
+
+------------------------------------------------------------------------
+-- The bar: prediction, base timers, flag carriers, queue pops
+------------------------------------------------------------------------
+local SIDE_COLOR = { A = { 0.25, 0.55, 1 }, H = { 0.95, 0.25, 0.25 } }
+BT.SIDE_COLOR = SIDE_COLOR
+local BAR_W, ROW_H = 230, 18
+
+local function fmt(sec)
+    sec = math.max(0, math.floor(sec + 0.5))
+    return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+end
+BT.Format = fmt
+
+local function sideName(side)
+    if side == "A" then return FACTION_ALLIANCE or "Alliance" end
+    if side == "H" then return FACTION_HORDE or "Horde" end
+    return "?"
+end
+BT.SideName = sideName
+
+local function savePos(frame, key)
+    local point, _, rel, x, y = frame:GetPoint()
+    QM.db.bgPos = QM.db.bgPos or {}
+    QM.db.bgPos[key] = { point, rel, x, y }
+end
+BT.SavePos = savePos
+
+function BT.PlaceFrame(frame, key, dp, dx, dy)
+    frame:ClearAllPoints()
+    local p = QM.db.bgPos and QM.db.bgPos[key]
+    if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint(dp, UIParent, dp, dx, dy) end
+end
+
+-- Tell my team about a timer. Only ever from a click, which the game allows.
+-- Battleground chat reaches the whole team; outside one, raid or party.
+local function announce(text)
+    text = "Que Me: " .. text
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    local inBG = IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
+    local chat = inBG and "INSTANCE_CHAT" or (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
+    if not chat then QM:Print(text); return end
+    if not pcall(send, text, chat) and chat == "INSTANCE_CHAT" then pcall(send, text, "RAID") end
+end
+BT.Announce = announce
+
+-- What a timer row says when clicked.
+function BT.TimerText(name, side, left)
+    if side then
+        return string.format("%s will be captured by %s in %s", name, sideName(side), fmt(left))
+    end
+    return string.format("%s will be captured in %s", name, fmt(left))
+end
+
+local function makeRow(parent, i)
+    local r = CreateFrame("Button", nil, parent)
+    r:SetSize(BAR_W - 12, ROW_H)
+    r:SetPoint("TOPLEFT", 6, -6 - (i - 1) * (ROW_H + 2))
+    r.bg = r:CreateTexture(nil, "BACKGROUND")
+    r.bg:SetAllPoints()
+    r.bg:SetColorTexture(0, 0, 0, 0.45)
+    r.bar = CreateFrame("StatusBar", nil, r)
+    r.bar:SetAllPoints()
+    r.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    r.bar:SetMinMaxValues(0, 1)
+    r.icon = r:CreateTexture(nil, "OVERLAY")
+    r.icon:SetSize(ROW_H - 2, ROW_H - 2)
+    r.icon:SetPoint("LEFT", 2, 0)
+    r.text = r.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.text:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+    r.text:SetPoint("RIGHT", -40, 0)
+    r.text:SetJustifyH("LEFT")
+    r.text:SetWordWrap(false)
+    r.time = r.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.time:SetPoint("RIGHT", -4, 0)
+    r:RegisterForClicks("LeftButtonUp")
+    r:RegisterForDrag("LeftButton")
+    r:SetScript("OnDragStart", function() if not QM.db.bgLocked then parent:StartMoving() end end)
+    r:SetScript("OnDragStop", function() parent:StopMovingOrSizing(); savePos(parent, "bar") end)
+    r:SetScript("OnClick", function(self)
+        local text = type(self.say) == "function" and self.say() or self.say
+        if not text then return end
+        if self.sample then QM:Print("Sample, only you see it: Que Me: " .. text) else announce(text) end
+    end)
+    r:SetScript("OnEnter", function(self)
+        if not self.say then return end
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(self.text:GetText() or "")
+        GameTooltip:AddLine("Click to tell your team in battleground chat.", 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return r
+end
+
+function QM:BuildBGBar()
+    if self.bgBar then return self.bgBar end
+    local f = CreateFrame("Frame", "QueMeBGBar", UIParent, QM.BACKDROP_TEMPLATE)
+    QM:StyleCard(f, 0.75)
+    f:SetSize(BAR_W, 40)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) if not QM.db.bgLocked then self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); savePos(self, "bar") end)
+    BT.PlaceFrame(f, "bar", "TOP", 0, -120)
+    f.head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    f.head:SetPoint("TOPLEFT", 8, -6)
+    f.head:SetPoint("TOPRIGHT", -8, -6)
+    f.head:SetJustifyH("LEFT")
+    f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.sub:SetPoint("TOPLEFT", f.head, "BOTTOMLEFT", 0, -2)
+    f.sub:SetPoint("RIGHT", -8, 0)
+    f.sub:SetJustifyH("LEFT")
+    f.rows = {}
+    f:Hide()
+    self.bgBar = f
+    return f
+end
+
+-- Sample content for placing the bar outside a battleground.
+local function previewItems(t)
+    local items = {
+        { text = "Stables", side = "H", left = 41 - (t % 60), dur = 60, icon = "Interface\\Icons\\Ability_Mount_RidingHorse",
+          sample = true, say = BT.TimerText("Stables", "H", math.max(0, 41 - (t % 60))) },
+        { text = "Lumber Mill", side = "A", left = 57 - (t % 60), dur = 60, icon = "Interface\\Icons\\INV_TradeskillItem_03" },
+        { text = "Flag: Their carrier", side = "H", elapsed = t % 90, icon = "Interface\\Icons\\INV_BannerPVP_01" },
+    }
+    for _, it in ipairs(items) do if it.left then it.left = math.max(0, it.left) end end
+    return items, "|cff4d8cffAlliance wins in 4:12|r", "Final 2000 – 1630 · hold 3 to win"
+end
+
+function QM:RefreshBGBar(t)
+    t = t or now()
+    local db = self.db
+    local inBG = BT.bg ~= nil
+    local items, head, sub = {}, nil, nil
+    if BT.preview then
+        items, head, sub = previewItems(t)
+    else
+        if inBG and db.bgTimers then
+            for _, tm in ipairs(BT:ActiveTimers(t)) do
+                local id = tm.id
+                items[#items + 1] = { text = tm.name, side = tm.side, left = tm.left, dur = tm.dur,
+                    say = function()
+                        -- The time at the moment of the click, not of the last refresh.
+                        local n = BT.nodes[id]
+                        local left = n and n.start and math.max(0, n.dur - (now() - n.start)) or tm.left
+                        return BT.TimerText(tm.name, n and n.side or tm.side, left)
+                    end }
+            end
+        end
+        if inBG and (db.bgTimers or db.bgEnemies) then
+            for key, c in pairs(BT.carriers) do
+                local p = self.BGRosterByKey and self.BGRosterByKey[key]
+                local nm = p and self:ClassColor(p.class, p.short) or key
+                local plain = p and p.short or key
+                items[#items + 1] = { text = "Flag: " .. nm, side = c.side, elapsed = t - c.t,
+                    say = string.format("%s has the flag (%s)", plain, fmt(t - c.t)),
+                    icon = "Interface\\Icons\\INV_BannerPVP_0" .. (c.side == "A" and "2" or "1") }
+            end
+        end
+        if db.bgQueuePop then
+            for _, q in ipairs(BT:PoppedQueues()) do
+                items[#items + 1] = { text = "Enter " .. q.name, left = q.left, dur = q.dur, side = "Q",
+                    icon = "Interface\\Icons\\INV_BannerPVP_02" }
+            end
+        end
+        local pr = inBG and db.bgPredict and BT.prediction
+        if pr and pr.t < math.huge then
+            local c = SIDE_COLOR[pr.winner]
+            head = string.format("|cff%02x%02x%02x%s wins in %s|r", c[1] * 255, c[2] * 255, c[3] * 255,
+                sideName(pr.winner), fmt(pr.t))
+            sub = string.format("Final %d – %d", pr.a, pr.h)
+            local me = BT:MySide()
+            if pr.need then
+                sub = sub .. (pr.winner == me and " · keep " or " · hold ") .. pr.need .. " to win"
+            end
+        elseif inBG and db.bgPredict and BT.score and (BT.score.A.max or 0) >= 100 then
+            head = "|cffaaaaaaWorking out the score rate…|r"
+        end
+    end
+    if #items == 0 and not head then
+        if self.bgBar then self.bgBar:Hide() end
+        BT.shown = nil
+        return
+    end
+    local f = self:BuildBGBar()
+    f.head:SetText(head or "")
+    f.sub:SetText(sub or "")
+    local top = head and (sub and 34 or 20) or 0
+    for i, it in ipairs(items) do
+        local r = f.rows[i] or makeRow(f, i)
+        f.rows[i] = r
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 6, -6 - top - (i - 1) * (ROW_H + 2))
+        local c = it.side == "Q" and { 1, 0.82, 0 } or SIDE_COLOR[it.side] or { 0.6, 0.6, 0.6 }
+        r.bar:SetStatusBarColor(c[1], c[2], c[3], 0.7)
+        r.icon:SetTexture(it.icon or (it.side == "A" and "Interface\\Icons\\INV_BannerPVP_02"
+            or it.side == "H" and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_Misc_QuestionMark"))
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.text:SetText(it.text)
+        if it.left then
+            r.bar:SetValue(it.dur and it.dur > 0 and (1 - it.left / it.dur) or 1)
+            r.time:SetText(fmt(it.left))
+        else
+            r.bar:SetValue(1)
+            r.time:SetText(it.elapsed and fmt(it.elapsed) or "")
+        end
+        r.say, r.sample = it.say, it.sample
+        r:Show()
+    end
+    for i = #items + 1, #f.rows do f.rows[i]:Hide() end
+    f:SetHeight(12 + top + #items * (ROW_H + 2))
+    f:EnableMouse(not db.bgLocked or false)
+    f:Show()
+    BT.shown = true
+end
+
+-- Show sample bars (and enemy frames) so they can be moved into place.
+function QM:ToggleBGPreview(on)
+    if on == nil then on = not BT.preview end
+    BT.preview = on or nil
+    if self.SetEnemyPreview then self:SetEnemyPreview(on) end
+    BT:Tick()
+    if not on and self.bgBar and not BT.shown then self.bgBar:Hide() end
+end
+
+function QM:ResetBGPositions()
+    self.db.bgPos = {}
+    if self.bgBar then BT.PlaceFrame(self.bgBar, "bar", "TOP", 0, -120) end
+    if self.enemyFrame then BT.PlaceFrame(self.enemyFrame, "enemies", "RIGHT", -220, 60) end
+end

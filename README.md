@@ -31,13 +31,22 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 - **Share my rank** (Leaderboard) and **Share award** (your profile) post your place or your latest award to guild, party or battleground chat. You see the exact message first.
 - Leaderboard data needs addon messages in the hidden channel; in "text mode" it falls back to guild only.
 
+## BG Tools
+The **BG Tools** tab has tools for inside the battleground:
+- **Base timers**: a countdown on each base being taken, colored by the side that takes it. Click one to tell your team in battleground chat ("Que Me: Stables will be captured by Horde in 0:42").
+- **Win prediction**: who wins, when, the final score and how many bases you need.
+- **Flag carriers** in Warsong Gulch and Darkspear Islands, and a countdown to enter a popped queue.
+- **Enemy frames**: one bar per enemy from the scoreboard. Click to target. Shows last seen health, healers, how many of your team target each enemy, who targets you and the flag carrier.
+- **Battleground setup**: one click for max nameplate distance, class colors, enemy totems and more. **Restore mine** puts yours back; it can also switch on and off as you enter and leave battlegrounds.
+- **Show and move frames** (`/qm bgtest`) shows samples so you can place the frames.
+
 ## Sharing
 - Que Me never posts to chat on its own. Every message comes from a button you press or a command you type.
 - **Tell my guild** (General tab) or `/qm guild` posts a short note about Que Me to guild chat. Que Me works best when the people around you have it too.
 - Whispers and invites to players without Que Me carry a short "Que Me (free addon on CurseForge)" line, so they know where the invite came from. Turn it off in Options.
 
 ## Commands
-`/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm guild` · `/qm minimap`
+`/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm bg` · `/qm bgtest` · `/qm bgsetup` · `/qm bgrestore` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm guild` · `/qm minimap`
 
 ## Tests
 `lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. It stubs the game API, so it is not a substitute for testing in game.

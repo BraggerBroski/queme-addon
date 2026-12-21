@@ -20,4 +20,7 @@ Profile.lua
 Group.lua
 Scanner.lua
 Share.lua
+BGTimers.lua
+Enemies.lua
+BGSetup.lua
 UI.lua

@@ -768,7 +768,126 @@ local function BuildOptions(p)
         "Que Me: choose Healer or DPS and your battlegrounds, then Sign me up. Queuers see you, and you can ask any queuer for a spot. When you're picked you get an invite (accepted for you if the option above is on).\n\n" ..
         "Que Me users talk through a hidden channel, whispers and guild, so it works across layers. Group Finder and chat posts from people without the addon show up too; use Whisper/Invite for them.\n\n" ..
         "Leaderboard: after each battleground, Que Me players in it share the final scoreboard. A match counts once enough of them report the same one. Boards reset at the weekly reset.\n\n" ..
-        "Commands: /qm, /qm host, /qm find, /qm group, /qm rate, /qm history, /qm board, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
+        "Commands: /qm, /qm host, /qm find, /qm group, /qm rate, /qm history, /qm board, /qm bg, /qm bgtest, /qm bgsetup, /qm bgrestore, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
+end
+
+------------------------------------------------------------------------
+-- BG Tools tab: timers, enemy frames and battleground settings
+------------------------------------------------------------------------
+local function BuildBGTools(p)
+    local colW = math.floor((QM.CONTENT_W - 36) / 2)
+
+    local left = QM:Card(p, "Timers")
+    left:SetPoint("TOPLEFT", 8, -6)
+    left:SetSize(colW, 118)
+    local function toggle(parent, key, text, tip, y, after)
+        local c = Check(parent, text, function(on) QM.db[key] = on; if after then after(on) end; QM:Changed() end)
+        c:SetPoint("TOPLEFT", 8, y)
+        c.key = key
+        if tip then Tooltip(c, text, tip) end
+        ui.bgChecks[#ui.bgChecks + 1] = c
+        return c
+    end
+    ui.bgChecks = {}
+    toggle(left, "bgTimers", "Base timers and flag carriers",
+        "A countdown on every base being taken, colored by the side that takes it, and who has the flag. Click a timer to tell your team in battleground chat, like \"Que Me: Stables will be captured by Horde in 0:42\".", -26)
+    toggle(left, "bgPredict", "Win prediction",
+        "Works out from the score who reaches the end first, when, the final score, and how many bases you need to win.", -50)
+    toggle(left, "bgQueuePop", "Time left to enter a popped queue", nil, -74)
+
+    local en = QM:Card(p, "Enemy frames")
+    en:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 0, -8)
+    en:SetSize(colW, 176)
+    toggle(en, "bgEnemies", "Show enemy frames in battlegrounds",
+        "A bar for every enemy player, from the scoreboard. Click one to target them. Health shows when anyone on your team can see them.", -26,
+        function() QM:EnemyTick() end)
+    toggle(en, "enemyTargets", "Show how many of my team target each enemy", nil, -50)
+    toggle(en, "enemyHealers", "Mark healers", "Players with more healing than damage on the scoreboard get a healing icon.", -74)
+    local perL = Label(en, "Bars per column:", "GameFontNormalSmall")
+    perL:SetPoint("TOPLEFT", 14, -108)
+    local minus = Button(en, "-", 22, 20); minus:SetPoint("LEFT", perL, "RIGHT", 8, 0)
+    ui.perColText = Label(en, "", "GameFontHighlight"); ui.perColText:SetPoint("LEFT", minus, "RIGHT", 8, 0)
+    local plus = Button(en, "+", 22, 20); plus:SetPoint("LEFT", minus, "RIGHT", 30, 0)
+    local function setPer(n)
+        QM.db.enemyPerCol = math.max(5, math.min(40, n))
+        if QM.enemyFrame and QM.enemyFrame:IsShown() then QM:LayoutEnemies() end
+        QM:Changed()
+    end
+    minus:SetScript("OnClick", function() setPer((QM.db.enemyPerCol or 15) - 5) end)
+    plus:SetScript("OnClick", function() setPer((QM.db.enemyPerCol or 15) + 5) end)
+    local legend = Label(en, "|cffffd100Number|r: your team targeting them   |cffff3333Red edge|r: targeting you", "GameFontDisableSmall")
+    legend:SetPoint("TOPLEFT", 14, -140)
+    legend:SetWidth(colW - 24)
+
+    local move = Button(p, "Show and move frames", 160, 24)
+    move:SetPoint("TOPLEFT", en, "BOTTOMLEFT", 0, -10)
+    move:SetScript("OnClick", function() QM:ToggleBGPreview(); QM:Changed() end)
+    Tooltip(move, "Show and move frames", "Shows sample timers and enemy frames so you can drag them where you want them. Press again to hide. Same as /qm bgtest.")
+    ui.bgMoveBtn = move
+    local reset = Button(p, "Reset positions", 120, 24)
+    reset:SetPoint("LEFT", move, "RIGHT", 6, 0)
+    reset:SetScript("OnClick", function() QM:ResetBGPositions() end)
+    local lock = Check(p, "Lock frames", function(on) QM.db.bgLocked = on; QM:Changed() end)
+    lock:SetPoint("TOPLEFT", move, "BOTTOMLEFT", 0, -6)
+    lock.key = "bgLocked"
+    ui.bgChecks[#ui.bgChecks + 1] = lock
+
+    -- Battleground setup
+    local set = QM:Card(p, "Battleground setup")
+    set:SetPoint("TOPLEFT", left, "TOPRIGHT", 12, 0)
+    set:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -8, 8)
+    local intro = Label(set, "Game settings that help in a battleground. Pick the ones you want, then Apply. Restore puts your own back.", "GameFontHighlightSmall")
+    intro:SetPoint("TOPLEFT", 10, -26)
+    intro:SetWidth(colW - 20)
+    ui.cvarChecks = {}
+    local y = -58
+    for _, c in ipairs(QM:AvailableBGCVars()) do
+        local name = c[1]
+        local cb = Check(set, c[3], function(on) QM:BGSetupDB().picks[name] = on; QM:Changed() end)
+        cb:SetPoint("TOPLEFT", 8, y)
+        cb.label:SetWidth(colW - 50)
+        cb.label:SetJustifyH("LEFT")
+        cb.label:SetWordWrap(false)
+        cb.cvar = name
+        cb.value = c[2]
+        cb:HookScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(c[3])
+            GameTooltip:AddLine(string.format("Setting %s: yours is %s, battlegrounds use %s.", name,
+                tostring((C_CVar and C_CVar.GetCVar and C_CVar.GetCVar(name)) or (GetCVar and GetCVar(name)) or "?"), c[2]), 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        cb:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        ui.cvarChecks[#ui.cvarChecks + 1] = cb
+        y = y - 24
+    end
+    local auto = Check(set, "Apply on entering a battleground, restore on leaving", function(on)
+        QM:BGSetupDB().auto = on; QM:Changed()
+    end)
+    auto:SetPoint("TOPLEFT", 8, y - 6)
+    auto.label:SetWidth(colW - 50)
+    ui.cvarAuto = auto
+    local apply = Button(set, "Apply now", 110, 24)
+    apply:SetPoint("BOTTOMLEFT", 10, 30)
+    apply:SetScript("OnClick", function() QM:ApplyBGSetup() end)
+    local restore = Button(set, "Restore mine", 110, 24)
+    restore:SetPoint("LEFT", apply, "RIGHT", 6, 0)
+    restore:SetScript("OnClick", function() QM:RestoreBGSetup() end)
+    ui.cvarStatus = Label(set, "", "GameFontDisableSmall")
+    ui.cvarStatus:SetPoint("BOTTOMLEFT", 12, 12)
+    ui.cvarStatus:SetWidth(colW - 20)
+end
+
+function QM:RefreshBGTools()
+    local db = self.db
+    for _, c in ipairs(ui.bgChecks) do c:SetChecked(db[c.key] and true or false) end
+    ui.perColText:SetText(db.enemyPerCol or 15)
+    ui.bgMoveBtn:SetText(self.BT.preview and "Hide sample frames" or "Show and move frames")
+    local s = self:BGSetupDB()
+    for _, c in ipairs(ui.cvarChecks) do c:SetChecked(s.picks[c.cvar] and true or false) end
+    ui.cvarAuto:SetChecked(s.auto and true or false)
+    ui.cvarStatus:SetText(self:BGSetupApplied() and "|cff33ff99Battleground settings are on.|r Restore mine puts yours back."
+        or "Your own settings are in use.")
 end
 
 ------------------------------------------------------------------------
@@ -1065,6 +1184,7 @@ local TABS = {
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
     { "history", "History", "Interface\\Icons\\INV_Scroll_03", "Every battleground you've played. Click one to see its scoreboard." },
     { "profile", "Profiles", "Interface\\Icons\\INV_Chest_Plate06", "Records, reputation and gear. Click any player in a list to open theirs." },
+    { "bgtools", "BG Tools", "Interface\\Icons\\INV_Misc_PocketWatch_01", "Timers, enemy frames and battleground settings." },
     { "options", "Options", "Interface\\Icons\\INV_Misc_Gear_01", "Settings, and how Que Me works." },
 }
 QM.TABS = TABS
@@ -1217,6 +1337,7 @@ function QM:InitUI()
     BuildBoard(ui.panels.board)
     BuildHistory(ui.panels.history)
     QM:BuildProfilePanel(ui.panels.profile)
+    BuildBGTools(ui.panels.bgtools)
     BuildOptions(ui.panels.options)
 
     f:SetScript("OnShow", function() QM:RefreshUI() end)
@@ -1355,6 +1476,8 @@ function QM:RefreshUI()
         local ws = self:WeekStart()
         ui.boardStatus:SetText(string.format("Resets in %s  |  %d verified matches this week  |  %s",
             self:Duration(ws + 7 * 86400 - self:Now()), self:VerifiedThisWeek(), self:NetworkStatus()))
+    elseif ui.tab == "bgtools" then
+        self:RefreshBGTools()
     elseif ui.tab == "options" then
         for _, c in ipairs(ui.optChecks) do c:SetChecked(db[c.key] and true or false) end
         ui.mmCheck:SetChecked(not db.minimap.hide)

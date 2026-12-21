@@ -1,5 +1,16 @@
 # Que Me
 
+## v0.5.0
+### New: BG Tools
+A new **BG Tools** tab with tools for inside the battleground. Everything works in every client language: bases are followed on the map and names are matched against the scoreboard, not read from chat words.
+- **Base timers.** A countdown on every base being assaulted in Arathi Basin, Alterac Valley and Darkspear Islands, colored by the side that will take it, soonest first. Darkspear Islands learns its capture time from the first base it sees taken. Click a timer to tell your team in battleground chat: "Que Me: Stables will be captured by Horde in 0:42". Click a flag carrier to call out who has the flag.
+- **Win prediction.** From the score at the top of the screen: who reaches the end first, when, the final score, and how many bases you need to hold to win. Arathi Basin uses the known rates; other battlegrounds measure them while you play and remember them.
+- **Flag carriers.** Who has the flag in Warsong Gulch and Darkspear Islands, and for how long.
+- **Time to enter.** When a queue pops, a bar counts down how long you have to enter.
+- **Enemy frames.** A bar per enemy player from the scoreboard, class colored, with healers marked. Click a bar to target them. Health shows whenever anyone on your team can see them, a number shows how many of your team target each one, a red edge shows who is targeting you, and a flag shows the carrier.
+- **Battleground setup.** One click turns on settings that help in a battleground: enemy nameplates from the farthest distance the game allows, class colors, enemy totems, enemy names, target of target and a farther camera, plus optional ones like hiding pets and friendly nameplates. Pick the ones you want. **Restore mine** puts your own settings back, and they can go on and off by themselves as you enter and leave battlegrounds. Distances are only ever raised, never lowered.
+- **Show and move frames** (or `/qm bgtest`) shows sample timers and enemy frames so you can drag them into place. `/qm bg` opens the tab.
+
 ## v0.4.3
 ### New
 - **History tab.** Every battleground you finish with Que Me running is saved: when, which battleground, won or lost, your damage, healing, killing blows, honorable kills and deaths (with a #1 tag when you topped damage or healing), and whether it's verified on the leaderboard. The top shows your record for the filter: games, wins, losses, win rate, current and best streak, and averages. Filter by battleground and by all time, this week or the last 24 hours.

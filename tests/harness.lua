@@ -84,9 +84,15 @@ local function newClient(name, realm, level, class, forever)
   env.RequestBattlefieldScoreData = function() end
   env.GetBattlefieldStatus = function() return "none" end
   env.GetInventoryItemLink = function(unit, slot) if unit == "player" and c.gear then return c.gear[slot] end end
+  env.UnitExists = function() return false end
+  env.UnitIsPlayer = function() return false end
+  env.UnitIsEnemy = function() return false end
+  env.UnitIsUnit = function() return false end
+  env.InCombatLockdown = function() return false end
+  env.GetTime = function() return clock end
   env.QueMeDB = nil
   local ns = {}
-  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Style.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Achievements.lua", "History.lua", "Profile.lua", "Group.lua", "Scanner.lua", "Share.lua" }) do
+  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Style.lua", "Comm.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Achievements.lua", "History.lua", "Profile.lua", "Group.lua", "Scanner.lua", "Share.lua", "BGTimers.lua", "Enemies.lua", "BGSetup.lua" }) do
     local chunk = assert(loadfile(ROOT .. "/" .. file))
     setfenv(chunk, env)
     chunk("QueMe", ns)
