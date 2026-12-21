@@ -107,15 +107,24 @@ function QM:BroadcastListing(fromClick)
     if not self.hosting then return end
     self.db.hostingAt = time()
     if self.HoldListingWhenFull and self:HoldListingWhenFull() then return end
-    self:Broadcast(self:Encode("LIST", UnitFactionGroup("player"), self:Bracket(), self.db.hostBGs,
-        self.db.hostMax, self:GroupSize(), self.db.hostTip or 0, self:Clean(self.db.hostNote, 60)), fromClick)
+    self:Broadcast(self:ListMessage(), fromClick)
+end
+
+-- My queue group, as other Que Me users see it. Fields 9 to 11 (class, level,
+-- spec) were added in 0.6.0; older clients ignore them.
+function QM:ListMessage()
+    local _, classFile = UnitClass("player")
+    return self:Encode("LIST", UnitFactionGroup("player"), self:Bracket(), self.db.hostBGs,
+        self.db.hostMax, self:GroupSize(), self.db.hostTip or 0, self:Clean(self.db.hostNote, 60),
+        classFile or "", UnitLevel("player") or 0, (self:MySpec()) or "")
 end
 
 function QM:BroadcastSeek(fromClick)
     if not self.seeking then return end
     local _, classFile = UnitClass("player")
+    local spec, points = self:MySpec()
     self:Broadcast(self:Encode("SEEK", UnitFactionGroup("player"), self:Bracket(), self.db.seekBGs,
-        self.db.role, UnitLevel("player"), classFile, self:Clean(self.db.seekNote, 60)), fromClick)
+        self.db.role, UnitLevel("player"), classFile, self:Clean(self.db.seekNote, 60), spec or "", points or ""), fromClick)
 end
 
 ------------------------------------------------------------------------
@@ -132,10 +141,12 @@ end
 function handlers.LIST(sender, t, via)
     local faction, bracket = t[2], tonumber(t[3]) or 0
     if not sameSide(faction) then return end
+    local old = QM.listings["addon:" .. sender]
     QM.listings["addon:" .. sender] = {
         source = "addon", name = sender, faction = faction, bracket = bracket,
         bgs = tonumber(t[4]) or 0, max = math.min(tonumber(t[5]) or 5, 40), cur = tonumber(t[6]) or 1,
-        tip = tonumber(t[7]) or 0, note = t[8] or "", time = time(),
+        tip = tonumber(t[7]) or 0, note = t[8] or "", time = time(), since = old and old.since or time(),
+        class = t[9] ~= "" and t[9] or nil, level = tonumber(t[10]), spec = t[11] ~= "" and t[11] or nil,
     }
     QM:Changed()
 end
@@ -150,30 +161,35 @@ end
 function handlers.REQ(sender, t)
     if not sameSide(t[2]) then return end
     if QM.hosting then
-        QM:Whisper(sender, QM:Encode("LIST", UnitFactionGroup("player"), QM:Bracket(), QM.db.hostBGs,
-            QM.db.hostMax, QM:GroupSize(), QM.db.hostTip or 0, QM:Clean(QM.db.hostNote, 60)))
+        QM:Whisper(sender, QM:ListMessage())
     end
     if QM.seeking then
         local _, classFile = UnitClass("player")
+        local spec, points = QM:MySpec()
         QM:Whisper(sender, QM:Encode("SEEK", UnitFactionGroup("player"), QM:Bracket(), QM.db.seekBGs,
-            QM.db.role, UnitLevel("player"), classFile, QM:Clean(QM.db.seekNote, 60)))
+            QM.db.role, UnitLevel("player"), classFile, QM:Clean(QM.db.seekNote, 60), spec or "", points or ""))
     end
 end
 
 local function upsertPlayer(sender, fields)
-    local p = QM.players[sender] or { name = sender, status = "available" }
+    local p = QM.players[sender] or { name = sender, status = "available", since = time() }
     for k, v in pairs(fields) do p[k] = v end
     p.time = time()
+    -- A Que Me sign-up replaces what the Group Finder or chat said about them.
+    if p.source and p.source ~= "addon" then p.source = "addon"; p.since = p.since or time() end
+    if p.status == "lfg" or p.status == "chat" then p.status = "available" end
     QM.players[sender] = p
     return p
 end
 
--- A Que Me player has signed up (seen by everyone hosting).
+-- A Que Me player has signed up. Everyone keeps the list, queuing or not, so
+-- Be the Queuer shows who is waiting before you start.
 function handlers.SEEK(sender, t)
-    if not QM.hosting or not sameSide(t[2]) then return end
+    if not sameSide(t[2]) then return end
     upsertPlayer(sender, {
         bracket = tonumber(t[3]) or 0, bgs = tonumber(t[4]) or 0, role = t[5] == "HEAL" and "HEAL" or "DPS",
         level = tonumber(t[6]) or 0, class = t[7], note = t[8] or "",
+        spec = t[9] ~= "" and t[9] or nil, points = t[10] ~= "" and t[10] or nil,
     })
     QM:Changed()
 end
@@ -193,6 +209,7 @@ function handlers.APPLY(sender, t)
     local p = upsertPlayer(sender, {
         role = t[2] == "HEAL" and "HEAL" or "DPS", bgs = tonumber(t[3]) or 0, level = level,
         bracket = QM:Bracket(level), class = t[5], note = t[6] or "", applied = true,
+        spec = t[7] ~= "" and t[7] or nil, points = t[8] ~= "" and t[8] or nil,
     })
     if p.status ~= "invited" and p.status ~= "joined" then p.status = "applied" end
     QM:Notify(string.format("%s (%s, %d) wants a queue spot.", QM:Short(sender), p.role == "HEAL" and "Healer" or "DPS", level))

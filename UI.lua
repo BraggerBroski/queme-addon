@@ -60,25 +60,6 @@ local function Tooltip(widget, title, text)
     widget:HookScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
--- BG checkboxes bound to a bitmask field in the saved settings.
-local function BGChecks(parent, field, x, y)
-    local checks = {}
-    for i, bg in ipairs(ns.BGS) do
-        local c = Check(parent, bg.name .. " (" .. bg.minLevel .. "+)", function(on)
-            local m = QM.db[field] or 0
-            if on then m = bor(m, bg.bit) else m = band(m, bxor(0xFF, bg.bit)) end
-            QM.db[field] = m
-            if field == "hostBGs" and QM.hosting then QM:BroadcastListing(false) end
-            if field == "seekBGs" and QM.seeking then QM:BroadcastSeek(false) end
-            QM:Changed()
-        end)
-        c:SetPoint("TOPLEFT", parent, "TOPLEFT", x + ((i - 1) % 2) * 190, y - math.floor((i - 1) / 2) * 24)
-        c.bit = bg.bit
-        checks[#checks + 1] = c
-    end
-    return checks
-end
-
 -- A scrolling list of rows; fill(row, item) draws one item.
 local function List(parent, y, columns, fill)
     local box = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -157,164 +138,6 @@ local function setButton(b, text, onClick, enabled)
     if enabled == false then b:Disable() else b:Enable() end
 end
 
-local SOURCE_TEXT = { addon = "|cff33ff99Que Me|r", lfg = "|cffffd100Group Finder|r", chat = "|cffaaaaaaChat|r" }
-
-------------------------------------------------------------------------
--- Find tab (Que Me)
-------------------------------------------------------------------------
-local function BuildFind(p)
-    local t = Label(p, "1. What are you?")
-    t:SetPoint("TOPLEFT", 12, -8)
-    ui.heal = Check(p, "|cff33ff99Healer|r", function() QM.db.role = "HEAL"; if QM.seeking then QM:BroadcastSeek(false) end; QM:Changed() end)
-    ui.heal:SetPoint("TOPLEFT", 130, -4)
-    ui.dps = Check(p, "|cffff6060DPS|r", function() QM.db.role = "DPS"; if QM.seeking then QM:BroadcastSeek(false) end; QM:Changed() end)
-    ui.dps:SetPoint("LEFT", ui.heal, "RIGHT", 70, 0)
-
-    local t2 = Label(p, "2. Battlegrounds you want:")
-    t2:SetPoint("TOPLEFT", 12, -34)
-    ui.seekChecks = BGChecks(p, "seekBGs", 12, -50)
-
-    local nl = Label(p, "Note:", "GameFontNormalSmall")
-    nl:SetPoint("TOPLEFT", 12, -106)
-    ui.seekNote = EditBox(p, 250, false, function(v) QM.db.seekNote = v end)
-    ui.seekNote:SetPoint("LEFT", nl, "RIGHT", 10, 0)
-
-    ui.seekBtn = Button(p, "Sign me up", 150, 26)
-    ui.seekBtn:SetPoint("TOPRIGHT", -12, -100)
-    ui.seekBtn:SetScript("OnClick", function() if QM.seeking then QM:StopSeeking() else QM:StartSeeking() end end)
-    Tooltip(ui.seekBtn, "Sign up as Que Me", "Queuers on your faction and bracket will see you and can pick you. You can also ask a queuer below for a spot.")
-
-    ui.findList = List(p, -132, {
-        { "Queuer", 0, 110 }, { "BGs", 112, 90 }, { "Lvl", 204, 40 }, { "Group", 246, 46 }, { "Tip", 294, 40 }, { "From", 336, 90 },
-    }, function(r, e)
-        r.cells[1]:SetText(QM:ClassLabel(e.class, QM:Short(e.name)))
-        r.cells[2]:SetText(QM:BGText(e.bgs, true))
-        r.cells[3]:SetText(e.bracket and QM:BracketText(e.bracket) or "?")
-        r.cells[4]:SetText(e.max and (e.cur .. "/" .. e.max) or (e.cur and (e.cur .. "/?") or "?"))
-        r.cells[5]:SetText(e.tip and e.tip > 0 and ("|cffffd100" .. e.tip .. "g|r") or "-")
-        r.cells[6]:SetText(SOURCE_TEXT[e.source] or e.source)
-        local a = QM.applied[e.name]
-        local full = e.max and e.cur and e.cur >= e.max
-        if a and a.status == "accepted" then
-            setButton(r.btn1, "Picked!", nil, false)
-        elseif a and a.status == "joined" then
-            setButton(r.btn1, "Joined", nil, false)
-        elseif a and a.status == "declined" then
-            setButton(r.btn1, "Declined", nil, false)
-        elseif a then
-            setButton(r.btn1, "Sent", nil, false)
-        elseif e.source == "addon" then
-            setButton(r.btn1, full and "Full" or "Ask spot", function() QM:Apply(e) end, not full)
-        else
-            setButton(r.btn1, "Whisper", function() QM:Apply(e) end)
-        end
-        setButton(r.btn2, "Chat", function() ChatFrame_SendTell(QM:Target(e.name)) end)
-    end)
-
-    ui.refreshBtn = Button(p, "Refresh", 90, 22)
-    ui.refreshBtn:SetPoint("BOTTOMLEFT", 10, 12)
-    ui.refreshBtn:SetScript("OnClick", function() QM:Refresh() end)
-    Tooltip(ui.refreshBtn, "Refresh", "Asks every Que Me queuer to announce, and searches the Group Finder battleground listings in all languages.")
-
-    ui.scanBtn = Button(p, "Scan Group Finder", 140, 22)
-    ui.scanBtn:SetPoint("LEFT", ui.refreshBtn, "RIGHT", 6, 0)
-    ui.scanBtn:SetScript("OnClick", function() QM:ScanGroupFinder() end)
-
-    ui.findStatus = Label(p, "", "GameFontDisableSmall")
-    ui.findStatus:SetPoint("BOTTOMRIGHT", -12, 18)
-end
-
-------------------------------------------------------------------------
--- Host tab (Queuer)
-------------------------------------------------------------------------
-local ROLE_FILTERS = { "ALL", "HEAL", "DPS" }
-local ROLE_FILTER_TEXT = { ALL = "Show: Everyone", HEAL = "Show: Healers", DPS = "Show: DPS" }
-
-local function BuildHost(p)
-    local t = Label(p, "Battlegrounds you will queue:")
-    t:SetPoint("TOPLEFT", 12, -8)
-    ui.hostChecks = BGChecks(p, "hostBGs", 12, -24)
-
-    local ml = Label(p, "Max people (with you):", "GameFontNormalSmall")
-    ml:SetPoint("TOPLEFT", 12, -80)
-    ui.maxMinus = Button(p, "-", 22, 20); ui.maxMinus:SetPoint("LEFT", ml, "RIGHT", 8, 0)
-    ui.maxText = Label(p, "5", "GameFontHighlight"); ui.maxText:SetPoint("LEFT", ui.maxMinus, "RIGHT", 8, 0)
-    ui.maxPlus = Button(p, "+", 22, 20); ui.maxPlus:SetPoint("LEFT", ui.maxMinus, "RIGHT", 30, 0)
-    local function setMax(n)
-        QM.db.hostMax = math.max(2, math.min(40, n))
-        if QM.hosting then QM:BroadcastListing(false) end
-        QM:Changed()
-    end
-    ui.maxMinus:SetScript("OnClick", function() setMax((QM.db.hostMax or 5) - 1) end)
-    ui.maxPlus:SetScript("OnClick", function() setMax((QM.db.hostMax or 5) + 1) end)
-    Tooltip(ui.maxPlus, "Max people", "Over 5 turns the group into a raid when it fills. Check the battlemaster for how big a group can queue together.")
-
-    local tl = Label(p, "Tip request (gold, 0 = none):", "GameFontNormalSmall")
-    tl:SetPoint("TOPLEFT", 300, -80)
-    ui.tipBox = EditBox(p, 50, true, function(v)
-        QM.db.hostTip = tonumber(v) or 0
-        if QM.hosting then QM:BroadcastListing(false) end
-    end)
-    ui.tipBox:SetPoint("LEFT", tl, "RIGHT", 10, 0)
-
-    local nl = Label(p, "Note:", "GameFontNormalSmall")
-    nl:SetPoint("TOPLEFT", 12, -106)
-    ui.hostNote = EditBox(p, 250, false, function(v) QM.db.hostNote = v end)
-    ui.hostNote:SetPoint("LEFT", nl, "RIGHT", 10, 0)
-
-    ui.hostBtn = Button(p, "Start queuing", 150, 26)
-    ui.hostBtn:SetPoint("TOPRIGHT", -12, -100)
-    ui.hostBtn:SetScript("OnClick", function() if QM.hosting then QM:StopHosting() else QM:StartHosting() end end)
-    Tooltip(ui.hostBtn, "Be the Queuer", "Go to a battlemaster (or a world queue point), start here, pick your players, then use Join as Group at the battlemaster.")
-
-    ui.hostList = List(p, -132, {
-        { "Player", 0, 110 }, { "Role", 112, 44 }, { "Lvl", 158, 30 }, { "BGs", 190, 80 }, { "Status", 272, 70 }, { "From", 344, 80 },
-    }, function(r, pl)
-        r.cells[1]:SetText(QM:ClassLabel(pl.class, QM:Short(pl.name)))
-        r.cells[2]:SetText(pl.role == "HEAL" and "|cff33ff99Heal|r" or pl.role == "DPS" and "|cffff6060DPS|r" or "?")
-        r.cells[3]:SetText(pl.level and pl.level > 0 and pl.level or "?")
-        r.cells[4]:SetText(QM:BGText(pl.bgs, true))
-        local st = { applied = "|cffffd100Asked you|r", available = "Signed up", invited = "|cff33ccffInvited|r",
-            joined = "|cff33ff99In group|r", chat = "Chat post", lfg = "Group Finder" }
-        r.cells[5]:SetText(st[pl.status] or pl.status or "")
-        r.cells[6]:SetText(SOURCE_TEXT[pl.source or "addon"])
-        local full = QM:GroupSize() >= (QM.db.hostMax or 5)
-        if pl.status == "joined" then
-            setButton(r.btn1, nil)
-            setButton(r.btn2, nil)
-        elseif pl.status == "invited" then
-            setButton(r.btn1, "Re-invite", function() QM:Invite(pl.name) end)
-            setButton(r.btn2, "Remove", function() QM:DeclinePlayer(pl.name) end)
-        elseif pl.source == "chat" or pl.source == "lfg" then
-            setButton(r.btn1, "Invite", function() QM:InviteExternal(pl.name) end, not full)
-            setButton(r.btn2, "Hide", function() QM.players[pl.name] = nil; QM:Changed() end)
-        else
-            setButton(r.btn1, full and "Full" or "Pick", function() QM:AcceptPlayer(pl.name) end, not full)
-            setButton(r.btn2, "Decline", function() QM:DeclinePlayer(pl.name) end)
-        end
-    end)
-
-    ui.roleFilter = Button(p, ROLE_FILTER_TEXT.ALL, 130, 22)
-    ui.roleFilter:SetPoint("BOTTOMLEFT", 10, 12)
-    ui.roleFilter:SetScript("OnClick", function()
-        local idx = 1
-        for i, v in ipairs(ROLE_FILTERS) do if v == (ui.roleFilterValue or "ALL") then idx = i end end
-        ui.roleFilterValue = ROLE_FILTERS[idx % #ROLE_FILTERS + 1]
-        QM:Changed()
-    end)
-
-    ui.hostRefresh = Button(p, "Refresh", 90, 22)
-    ui.hostRefresh:SetPoint("LEFT", ui.roleFilter, "RIGHT", 6, 0)
-    ui.hostRefresh:SetScript("OnClick", function() QM:Refresh(); QM:BroadcastListing(true) end)
-
-    ui.lfgBtn = Button(p, "List in Group Finder", 150, 22)
-    ui.lfgBtn:SetPoint("LEFT", ui.hostRefresh, "RIGHT", 6, 0)
-    ui.lfgBtn:SetScript("OnClick", function() QM:ShowGroupFinderHelper() end)
-    Tooltip(ui.lfgBtn, "List in Group Finder", "List your group under Battlegrounds in the Group Finder, with a description that points players to Que Me.")
-
-    ui.hostStatus = Label(p, "", "GameFontDisableSmall")
-    ui.hostStatus:SetPoint("BOTTOMRIGHT", -12, 18)
-end
 
 ------------------------------------------------------------------------
 -- My Group tab
@@ -1230,45 +1053,10 @@ end
 ------------------------------------------------------------------------
 -- Main frame
 ------------------------------------------------------------------------
-local function sortedListings()
-    local out = {}
-    local myBracket = QM:Bracket()
-    for _, e in pairs(QM.listings) do
-        local okBracket = QM.db.showAllBrackets or not e.bracket or e.bracket == myBracket
-        local okBG = e.bgs == 0 or QM.db.seekBGs == 0 or band(e.bgs, QM.db.seekBGs) ~= 0
-        if okBracket and okBG then out[#out + 1] = e end
-    end
-    local rank = { addon = 1, lfg = 2, chat = 3 }
-    table.sort(out, function(a, b)
-        if a.source ~= b.source then return rank[a.source] < rank[b.source] end
-        return (a.time or 0) > (b.time or 0)
-    end)
-    return out
-end
-
-local function sortedPlayers()
-    local out = {}
-    local filter = ui.roleFilterValue or "ALL"
-    local myBracket = QM:Bracket()
-    for _, pl in pairs(QM.players) do
-        local okRole = filter == "ALL" or pl.role == filter
-        local okBracket = not pl.bracket or pl.bracket == myBracket or QM.db.showAllBrackets
-        if okRole and okBracket then out[#out + 1] = pl end
-    end
-    local rank = { joined = 1, invited = 2, applied = 3, available = 4, lfg = 5, chat = 6 }
-    table.sort(out, function(a, b)
-        local ra, rb = rank[a.status] or 9, rank[b.status] or 9
-        if ra ~= rb then return ra < rb end
-        if a.role ~= b.role then return a.role == "HEAL" end
-        return (a.time or 0) > (b.time or 0)
-    end)
-    return out
-end
-
 -- Sidebar tabs: key, label, icon, one-line description shown above the panel.
 local TABS = {
     { "general", "General", "Interface\\Icons\\INV_Misc_Book_09", "Quick options, your week and achievements." },
-    { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Sign up as Healer or DPS and ask a queuer for a spot." },
+    { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Not at a battlemaster? Get queued by someone who is." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
     { "group", "My Group", "Interface\\Icons\\Ability_Warrior_RallyingCry", "Your group, the queue, and rating your teammates." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
@@ -1287,6 +1075,8 @@ function QM:ShowTab(name)
     for _, def in ipairs(TABS) do
         if def[1] == name then ui.pageTitle:SetText(def[2]); ui.pageSub:SetText(def[4]) end
     end
+    -- Opening a tab is a click, so the Group Finder can be searched now.
+    if name == "find" or name == "host" then self:AutoRefresh() end
     self:RefreshUI()
 end
 
@@ -1421,8 +1211,8 @@ function QM:InitUI()
     rule:SetPoint("RIGHT", f, "RIGHT", -14, 0)
 
     BuildGeneral(ui.panels.general)
-    BuildFind(ui.panels.find)
-    BuildHost(ui.panels.host)
+    QM:BuildFindPanel(ui.panels.find)
+    QM:BuildHostPanel(ui.panels.host)
     BuildGroup(ui.panels.group)
     BuildBoard(ui.panels.board)
     BuildHistory(ui.panels.history)
@@ -1448,8 +1238,14 @@ function QM:RefreshSidebar()
     end
     local n = self:CountListings()
     ui.tabs.find.badge:SetText(picked > 0 and "|cff33ff99Picked!|r" or (n > 0 and ("|cffaaaaaa" .. n .. "|r") or ""))
+    local waiting = 0
+    if not self.hosting and self.HostPlayers then
+        local _, counts = self:HostPlayers()
+        waiting = counts.ALL
+    end
     ui.tabs.host.badge:SetText(self.hosting and (asked > 0 and ("|cffffd100" .. asked .. " new|r")
-        or ("|cff33ff99" .. self:GroupSize() .. "/" .. (self.db.hostMax or 5) .. "|r")) or "")
+        or ("|cff33ff99" .. self:GroupSize() .. "/" .. (self.db.hostMax or 5) .. "|r"))
+        or (waiting > 0 and ("|cffaaaaaa" .. waiting .. "|r") or ""))
 
     local g = self.QueMeGroup and self:QueMeGroup()
     local gn = 0
@@ -1490,25 +1286,9 @@ function QM:RefreshUI()
     if ui.tab == "general" then
         self:RefreshGeneral()
     elseif ui.tab == "find" then
-        ui.heal:SetChecked(db.role == "HEAL")
-        ui.dps:SetChecked(db.role ~= "HEAL")
-        for _, c in ipairs(ui.seekChecks) do c:SetChecked(band(db.seekBGs, c.bit) ~= 0) end
-        if not ui.seekNote:HasFocus() then ui.seekNote:SetText(db.seekNote or "") end
-        ui.seekBtn:SetText(self.seeking and "Stop (signed up)" or "Sign me up")
-        ui.findList:Fill(sortedListings(), "No queuers found yet. Press Refresh, or Sign me up so queuers can find you.")
-        ui.findStatus:SetText(net)
+        self:RefreshFindPanel()
     elseif ui.tab == "host" then
-        for _, c in ipairs(ui.hostChecks) do c:SetChecked(band(db.hostBGs, c.bit) ~= 0) end
-        ui.maxText:SetText(db.hostMax or 5)
-        if not ui.tipBox:HasFocus() then ui.tipBox:SetText(tostring(db.hostTip or 0)) end
-        if not ui.hostNote:HasFocus() then ui.hostNote:SetText(db.hostNote or "") end
-        ui.hostBtn:SetText(self.hosting and "Stop queuing" or "Start queuing")
-        ui.roleFilter:SetText(ROLE_FILTER_TEXT[ui.roleFilterValue or "ALL"])
-        ui.lfgBtn:SetText(self:IsListedInGroupFinder() and "|cff33ff99Listed|r in Group Finder" or "List in Group Finder")
-        ui.hostList:Fill(self.hosting and sortedPlayers() or {},
-            self.hosting and "Nobody signed up yet. Players who sign up or ask you show here."
-            or "Press Start queuing to see who wants a queue.")
-        ui.hostStatus:SetText(string.format("Group %d/%d  |  %s", self:GroupSize(), db.hostMax or 5, net))
+        self:RefreshHostPanel()
     elseif ui.tab == "group" then
         self:RefreshGroupTab()
     elseif ui.tab == "history" then

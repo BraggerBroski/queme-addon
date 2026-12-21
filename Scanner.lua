@@ -109,17 +109,20 @@ function QM:OnChat(msg, sender, channelName, guid)
     local full = self:FullName(sender)
     local key = "chat:" .. full
     -- People who post a queue offer go in the queuer list. People asking for a queue
-    -- go in the player list when I'm hosting, so I can whisper/invite them.
+    -- go in the player list, so a queuer can whisper or invite them.
     if intent == "queuer" then
         if self.listings["addon:" .. full] then return end -- already have their addon listing
+        local old = self.listings[key]
         self.listings[key] = {
+            since = old and old.since or time(),
             source = "chat", name = full, bgs = mask, bracket = nil, max = nil, cur = nil,
             tip = tipFrom(lower), note = stripLinks(msg):sub(1, 120), channel = channelName, time = time(),
         }
-    elseif self.hosting then
+    else
         local p = self.players[full]
         if not p or p.source == "chat" then
             self.players[full] = {
+                since = p and p.since or time(),
                 name = full, source = "chat", bgs = mask, role = (lower:find("heal") or lower:find("хил") or lower:find("heil") or lower:find("soin") or lower:find("cura")) and "HEAL" or "?",
                 note = stripLinks(msg):sub(1, 120), status = "chat", time = time(),
             }
@@ -191,14 +194,15 @@ local function categoryActivities(cat)
 end
 
 -- Runs from a button click. Search may need a hardware event on some clients.
-function QM:ScanGroupFinder()
+function QM:ScanGroupFinder(quiet)
     if not lfgAvailable() or not C_LFGList.Search then
-        self:Print("The Group Finder can't be read on this client. Chat and addon listings still work.")
+        if not quiet then self:Print("The Group Finder can't be read on this client. Chat and addon listings still work.") end
         return
     end
     self:ApplyAllLanguages()
     local cat = self:FindPvPCategory()
     if not cat then
+        if quiet then return end
         self:Print("No battleground category found in the Group Finder. Open it and search any category; Que Me will pick up BG posts from the results.")
         return
     end
@@ -211,15 +215,17 @@ function QM:ScanGroupFinder()
     if ok then
         self.lastScan = time()
         self.scanPending = true
-        self:Print("Searching the Group Finder (all languages)...")
+        self.scanQuiet = quiet
+        if not quiet then self:Print("Searching the Group Finder (all languages)...") end
         local token = self.lastScan
         C_Timer.After(QM.SCAN_TIMEOUT, function()
             if QM.scanPending and QM.lastScan == token then
                 QM.scanPending = false
+                if QM.scanQuiet then return end
                 QM:Print("The Group Finder didn't answer within " .. QM.SCAN_TIMEOUT .. " seconds. Try again, or open the Group Finder and press Search there.")
             end
         end)
-    else
+    elseif not quiet then
         self:Print("The Group Finder search was refused. Open the Group Finder and press Search; Que Me reads its results.")
     end
 end
@@ -326,16 +332,19 @@ function QM:ReadGroupFinderResults(fresh)
                 if now - seenAt > ttl then
                     -- Not in a new search for too long: it expired, don't bring it back.
                 elseif queuer and not self.listings["addon:" .. full] and not self:IsMe(full) then
+                    local old = self.listings["lfg:" .. full]
                     self.listings["lfg:" .. full] = {
+                        since = old and old.since or seenAt,
                         source = "lfg", name = full, bgs = mask, cur = members, max = nil, class = class, level = level,
                         tip = tipFrom(lower or ""), note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120),
                         time = seenAt,
                     }
                     found = found + 1
-                elseif self.hosting and not self:IsMe(full) then
+                elseif not self:IsMe(full) then
                     local p = self.players[full]
                     if not p or (p.source == "lfg" and p.status == "lfg") then
                         self.players[full] = {
+                            since = p and p.since or seenAt,
                             name = full, source = "lfg", bgs = mask, role = role or "?", status = "lfg",
                             class = class, level = level,
                             note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120), time = seenAt,
@@ -365,7 +374,8 @@ function QM:ReadGroupFinderResults(fresh)
         end
     end
     if found > 0 or changed then self:Changed() end
-    if fromOurScan then
+    if fresh then self.lfgCheckedAt = now end
+    if fromOurScan and not self.scanQuiet then
         self:Print(found > 0 and ("Group Finder: " .. found .. " battleground listing(s) found.")
             or "Group Finder: no battleground listings right now.")
     end
