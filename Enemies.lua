@@ -80,6 +80,14 @@ function QM:BGPlayerIn(msg)
     return best
 end
 
+-- Is the game's scoreboard open? Asking for new scores redraws it.
+local function scoreboardShown()
+    for _, f in ipairs({ PVPMatchScoreboard, PVPMatchResults, WorldStateScoreFrame }) do
+        if f and f.IsShown and f:IsShown() then return true end
+    end
+    return false
+end
+
 local function readScoreboard()
     local rows = {}
     local n = GetNumBattlefieldScores and GetNumBattlefieldScores() or 0
@@ -337,7 +345,7 @@ function QM:EnemyTick()
     if BT.preview then return end
     local t = BT.now()
     if BT.bg and t - lastRequest > 5 and RequestBattlefieldScoreData
-        and not (WorldStateScoreFrame and WorldStateScoreFrame:IsShown()) then
+        and not scoreboardShown() then
         lastRequest = t
         RequestBattlefieldScoreData()   -- the roster also names flag carriers
     end
@@ -351,15 +359,32 @@ function QM:EnemyTick()
     self:PaintEnemies(t, self:ScanEnemies(t))
 end
 
+local reading, unfiltered
 function QM:OnBGScore()
-    if not BT.bg or not self.db then return end
-    if SetBattlefieldScoreFaction and not (WorldStateScoreFrame and WorldStateScoreFrame:IsShown()) then
-        pcall(SetBattlefieldScoreFaction, nil)
-    end
-    local changed, list = self:ReadBGRoster(readScoreboard(), BT:MySide())
-    if self.db.bgEnemies and (changed or not (frame and frame:IsShown())) and #list > 0 then
-        self:LayoutEnemies(list)
-    end
+    if not BT.bg or not self.db or reading then return end
+    -- Reading or changing the scoreboard can fire this event again straight away.
+    reading = true
+    local ok, err = pcall(function()
+        local rows = readScoreboard()
+        local side = BT:MySide()
+        local enemyRows = 0
+        for _, r in ipairs(rows) do
+            if ((tonumber(r.f) == 0) and "H" or "A") ~= side then enemyRows = enemyRows + 1 end
+        end
+        -- The scoreboard can be filtered to one side. Show everyone again, once per
+        -- battleground, and only while nobody is looking at it.
+        if enemyRows == 0 and #rows > 0 and not unfiltered and SetBattlefieldScoreFaction and not scoreboardShown() then
+            unfiltered = true
+            pcall(SetBattlefieldScoreFaction, nil)
+            return
+        end
+        local changed, list = self:ReadBGRoster(rows, side)
+        if self.db.bgEnemies and (changed or not (frame and frame:IsShown())) and #list > 0 then
+            self:LayoutEnemies(list)
+        end
+    end)
+    reading = nil
+    if not ok then error(err, 0) end
 end
 
 local ev = CreateFrame("Frame")
@@ -372,6 +397,7 @@ ev:SetScript("OnEvent", function(_, event)
     elseif event == "PLAYER_REGEN_ENABLED" then if pending then QM:LayoutEnemies(pending) end
     elseif event == "PLAYER_ENTERING_WORLD" then
         wipe(seen)
+        unfiltered = nil
         QM.BGRoster, QM.BGRosterByKey = {}, {}
         if not (InCombatLockdown and InCombatLockdown()) and frame then enemies = {}; frame:Hide() end
     else QM:EnemyTick() end
