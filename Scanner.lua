@@ -156,11 +156,21 @@ function QM:FindPvPCategory()
     if self.pvpCategory then return self.pvpCategory end
     if not (C_LFGList and C_LFGList.GetAvailableCategories) then return end
     local ok, cats = pcall(C_LFGList.GetAvailableCategories)
-    if not ok or type(cats) ~= "table" then return end
+    if not ok or type(cats) ~= "table" or #cats == 0 then
+        -- Categories only arrive after the game is asked for them, which the
+        -- Group Finder window normally does when it opens. Use the one found
+        -- last session meanwhile.
+        if C_LFGList.RequestAvailableActivities and not self.requestedActivities then
+            self.requestedActivities = true
+            pcall(C_LFGList.RequestAvailableActivities)
+        end
+        return self.db and self.db.pvpCategory
+    end
     for _, id in ipairs(cats) do
         local name = categoryName(id)
         if name and hasAny(lowerText(name), ns.PVP_CATEGORY_WORDS) then
             self.pvpCategory = id
+            if self.db then self.db.pvpCategory = id end
             return id
         end
     end
@@ -187,12 +197,6 @@ function QM:ApplyAllLanguages()
     end
 end
 
-local function categoryActivities(cat)
-    if not C_LFGList.GetAvailableActivities then return nil end
-    local ok, acts = pcall(C_LFGList.GetAvailableActivities, cat)
-    if ok and type(acts) == "table" then return acts end
-end
-
 -- Runs from a button click. Search may need a hardware event on some clients.
 function QM:ScanGroupFinder(quiet)
     if not lfgAvailable() or not C_LFGList.Search then
@@ -206,12 +210,14 @@ function QM:ScanGroupFinder(quiet)
         self:Print("No battleground category found in the Group Finder. Open it and search any category; Que Me will pick up BG posts from the results.")
         return
     end
-    local langs = self:AllLanguagesFilter()
-    local acts = categoryActivities(cat)
-    -- The search call differs between clients, so try each known form.
-    local ok = (acts and pcall(C_LFGList.Search, cat, acts))
-        or pcall(C_LFGList.Search, cat, 0, 0, langs)
-        or pcall(C_LFGList.Search, cat)
+    -- On WoW Forever a click allows only one protected call, and Search is
+    -- protected. A failed first try (wrong arguments) uses that one call up and
+    -- the next try is blocked, so make exactly one call, in the form the client
+    -- accepts: the category alone. The saved language filter (all languages,
+    -- set above) applies to it. Callers must search before anything else
+    -- protected in the same click, such as sending to the channel.
+    self.searchBlocked = nil
+    local ok = pcall(C_LFGList.Search, cat)
     if ok then
         self.lastScan = time()
         self.scanPending = true
@@ -389,7 +395,28 @@ function QM:InitScanner()
     f:RegisterEvent("CHAT_MSG_WHISPER")
     f:RegisterEvent("LFG_LIST_SEARCH_RESULTS_RECEIVED")
     f:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
+    pcall(f.RegisterEvent, f, "LFG_LIST_SEARCH_FAILED")
+    pcall(f.RegisterEvent, f, "LFG_LIST_AVAILABILITY_UPDATE")
+    pcall(f.RegisterEvent, f, "ADDON_ACTION_BLOCKED")
     f:SetScript("OnEvent", function(_, event, ...)
+        if event == "LFG_LIST_AVAILABILITY_UPDATE" then
+            QM.pvpCategory = nil
+            QM:FindPvPCategory()
+            return
+        elseif event == "LFG_LIST_SEARCH_FAILED" then
+            QM.scanPending = false
+            QM.searchFailedAt = time()
+            QM:Changed()
+            return
+        elseif event == "ADDON_ACTION_BLOCKED" then
+            local addon, fn = ...
+            if addon == "QueMe" and type(fn) == "string" and fn:find("Search") then
+                QM.scanPending = false
+                QM.searchBlocked = time()
+                QM:Changed()
+            end
+            return
+        end
         if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" or event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
             if QM.db.scanGroupFinder then
                 if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then QM.lfgFresh = true end
@@ -409,5 +436,8 @@ function QM:InitScanner()
         if event == "CHAT_MSG_CHANNEL" and baseName and baseName:lower() == QM.CHANNEL:lower() then return end
         QM:OnChat(msg, sender, baseName or event, guid)
     end)
-    C_Timer.After(5, function() QM:ApplyAllLanguages() end)
+    C_Timer.After(5, function()
+        QM:ApplyAllLanguages()
+        QM:FindPvPCategory()   -- asks the game for categories if it has none yet
+    end)
 end

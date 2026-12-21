@@ -68,4 +68,15 @@ A.QM:AutoRefresh()
 assert(searches == 2, "searches again after 30s")
 for _, m in ipairs(A.prints) do assert(not m:find("Searching the Group Finder"), "auto search is quiet") end
 
+-- One Search call per click, with the category alone (WoW Forever allows one
+-- protected call per click), made before any chat send.
+local calls, order = {}, {}
+A.env.C_LFGList.Search = function(...) calls[#calls + 1] = select("#", ...); order[#order + 1] = "search" end
+local realSend = A.env.SendChatMessage
+A.env.SendChatMessage = function(...) order[#order + 1] = "chat"; return realSend(...) end
+A.QM:Refresh()
+assert(#calls == 1 and calls[1] == 1, "exactly one Search(category) call")
+assert(order[1] == "search", "search comes first")
+A.env.SendChatMessage = realSend
+
 print("QUEUER TESTS PASSED")

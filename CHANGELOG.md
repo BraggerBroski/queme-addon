@@ -1,5 +1,10 @@
 # Que Me
 
+## v0.6.1
+### Fixed
+- **Group Finder players still needed the Group Finder window open.** WoW Forever allows an addon only one protected action per click, and Que Me's search tried a second form after the first was refused, so the real search was always blocked. Que Me now makes one search, in the form Forever accepts, before anything else in the click. It also asks the game for the Group Finder categories at login (the window normally does this), and remembers the battleground category between sessions.
+- The top right of Find a Queuer and Be the Queuer now says when a search was blocked or the Group Finder was busy.
+
 ## v0.6.0
 ### New
 - **Redesigned Be the Queuer and Find a Queuer pages.** A setup card at the top with battleground toggle buttons, a filter bar (Everyone / Healers / DPS on Be the Queuer; All / Que Me / Group Finder / Chat on Find a Queuer, each with counts), "Only my BGs", "Has room", sort options, and a cleaner list.

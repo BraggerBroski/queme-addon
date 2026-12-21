@@ -468,6 +468,12 @@ local function LiveLine(p)
         if not QM.db or not QM.db.scanGroupFinder then
             f.dot:SetColorTexture(0.45, 0.45, 0.4, 1)
             f.text:SetText("Group Finder reading is off (Options)")
+        elseif QM.searchBlocked and (not t or QM.searchBlocked > t) then
+            f.dot:SetColorTexture(0.9, 0.3, 0.25, 1)
+            f.text:SetText("Group Finder search was blocked. Press Refresh")
+        elseif QM.searchFailedAt and (not t or QM.searchFailedAt > t) then
+            f.dot:SetColorTexture(0.9, 0.6, 0.2, 1)
+            f.text:SetText("Group Finder busy, trying again soon")
         elseif t then
             local s = time() - t
             f.dot:SetColorTexture(0.27, 0.88, 0.48, 1)

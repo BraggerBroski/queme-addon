@@ -385,8 +385,10 @@ end
 
 function QM:Refresh(quiet)
     self.lastRefresh = time()
-    self:Broadcast(self:Encode("REQ", UnitFactionGroup("player"), self:Bracket()), true)
+    -- Search first: a click allows only one protected call on WoW Forever, and
+    -- the text-mode channel fallback below is one too.
     if self.db.scanGroupFinder and self.ScanGroupFinder then self:ScanGroupFinder(quiet) end
+    self:Broadcast(self:Encode("REQ", UnitFactionGroup("player"), self:Bracket()), not quiet)
 end
 
 -- The game only lets an addon search the Group Finder right after a click or a
