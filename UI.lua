@@ -461,7 +461,9 @@ local function BuildOptions(p)
         { "scanChat", "Read public chat (all channels, all languages) for queue posts" },
         { "scanGroupFinder", "Read Group Finder results for battleground posts" },
         { "allLanguages", "Make the Group Finder show listings in every language" },
-        { "sound", "Play a sound when someone asks for a spot or picks me" },
+        { "sound", "Play a sound when someone asks for a spot, picks me or queues my group" },
+        { "raidWarnings", "Show those alerts as a raid warning in the middle of the screen" },
+        { "autoSearch", "Search the Group Finder when I open Find a Queuer or Be the Queuer" },
         { "shareLine", "Add a short \"Que Me (free addon on CurseForge)\" line to whispers and invites I send to players without Que Me" },
     }
     ui.optChecks = {}
@@ -503,16 +505,26 @@ local function BuildOptions(p)
     ui.ratioText = stepper("Games to rank on Win ratio:", 340, y, "minRatioGames", 1, 20,
         "Players need this many games this week to show on the Win ratio board (1 to 20).")
 
+    local guide = Button(p, "Show welcome guide", 150, 22)
+    guide:SetPoint("TOPLEFT", 16, -30 - (#opts + 3) * 28)
+    guide:SetScript("OnClick", function() QM:ShowWelcome() end)
+    Tooltip(guide, "Welcome guide", "How Queuer and Que Me work, in one page. Same as /qm welcome.")
+    local errs = Button(p, "Show errors", 110, 22)
+    errs:SetPoint("LEFT", guide, "RIGHT", 8, 0)
+    errs:SetScript("OnClick", function() QM:PrintErrors() end)
+    Tooltip(errs, "Show errors", "Prints anything that went wrong this session to chat, for a bug report. Same as /qm errors.")
+    ui.errsBtn = errs
+    local vers = Button(p, "Versions", 90, 22)
+    vers:SetPoint("LEFT", errs, "RIGHT", 8, 0)
+    vers:SetScript("OnClick", function() QM:PrintVersions() end)
+    Tooltip(vers, "Versions", "Your Que Me version and the versions Que Me has heard from other players. Same as /qm version.")
+
     local help = Label(p, "", "GameFontHighlightSmall")
-    help:SetPoint("TOPLEFT", 16, -36 - (#opts + 3) * 28)
+    help:SetPoint("TOPLEFT", guide, "BOTTOMLEFT", 0, -10)
     help:SetWidth(QM.CONTENT_W - 30)
     help:SetText(
-        "|cffffd100How it works|r\n" ..
-        "Queuer: stand at a battlemaster (or a world queue point), open the Be the Queuer tab, pick your battlegrounds, max people and tip, then Start queuing. Pick players from the list, then press Join as Group at the battlemaster.\n\n" ..
-        "Que Me: choose Healer or DPS and your battlegrounds, then Sign me up. Queuers see you, and you can ask any queuer for a spot. When you're picked you get an invite (accepted for you if the option above is on).\n\n" ..
-        "Que Me users talk through a hidden channel, whispers and guild, so it works across layers. Group Finder and chat posts from people without the addon show up too; use Whisper/Invite for them.\n\n" ..
-        "Leaderboard: after each battleground, Que Me players in it share the final scoreboard. A match counts once enough of them report the same one. Boards reset at the weekly reset.\n\n" ..
-        "Commands: /qm, /qm host, /qm find, /qm group, /qm rate, /qm history, /qm board, /qm bg, /qm bgtest, /qm bgsetup, /qm bgrestore, /qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap")
+        "|cffffd100Commands|r  /qm, /qm host, /qm find, /qm group, /qm rate, /qm history, /qm board, /qm bg, /qm bgtest, /qm bgsetup, /qm bgrestore, " ..
+        "/qm profile [name], /qm stats, /qm scan, /qm stop, /qm status, /qm guild, /qm minimap, /qm welcome, /qm version, /qm errors")
 end
 
 ------------------------------------------------------------------------
@@ -1059,6 +1071,7 @@ function QM:InitUI()
     local ver = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     ver:SetPoint("RIGHT", close, "LEFT", -4, 0)
     ver:SetText(QM.version == "dev build" and QM.version or ("v" .. QM.version))
+    ui.ver = ver
     ui.frame = f
 
     -- Sidebar
@@ -1175,6 +1188,9 @@ function QM:RefreshSidebar()
     if #lines == 0 then lines[1] = "|cff888888Not queuing or signed up|r" end
     lines[#lines + 1] = "|cff888888Network: " .. self:NetworkStatus() .. "|r"
     ui.sideStatus:SetText(table.concat(lines, "\n"))
+    if self.newerVersion then
+        ui.ver:SetText("|cffff8040v" .. self.newerVersion .. " is out|r  " .. (self.version == "dev build" and self.version or ("v" .. self.version)))
+    end
 
     local _, classFile = UnitClass("player")
     local className = self.ClassName and self:ClassName(classFile) or ""
@@ -1268,6 +1284,7 @@ function QM:RefreshUI()
     elseif ui.tab == "options" then
         for _, c in ipairs(ui.optChecks) do c:SetChecked(db[c.key] and true or false) end
         ui.mmCheck:SetChecked(not db.minimap.hide)
+        ui.errsBtn:SetText(#self.errors > 0 and ("Show errors (" .. #self.errors .. ")") or "Show errors")
         ui.hideCheck:SetChecked(db.hideProfile and true or false)
         ui.witText:SetText(db.minWitnesses or 2)
         ui.ratioText:SetText(db.minRatioGames or 5)
@@ -1332,4 +1349,93 @@ end
 function QM:UpdateMinimapButton()
     if not ui.minimap then return end
     ui.minimap:SetShown(not self.db.minimap.hide)
+end
+
+------------------------------------------------------------------------
+-- Welcome guide: shown once, the first time Que Me loads.
+------------------------------------------------------------------------
+local function BuildWelcome()
+    local f = CreateFrame("Frame", "QueMeWelcome", UIParent, QM.BACKDROP_TEMPLATE)
+    QM:StyleWindow(f)
+    f:SetSize(560, 400)
+    f:SetPoint("CENTER", 0, 60)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    f:Hide()
+    tinsert(UISpecialFrames, "QueMeWelcome")
+    QM:TitlePlate(f, "Welcome to Que Me")
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -6, -6)
+
+    local intro = Label(f, "Only the person at a battlemaster can queue a group. Que Me puts the people who can queue " ..
+        "together with the people who want a queue, across layers and languages.", "GameFontHighlight")
+    intro:SetPoint("TOPLEFT", 24, -30)
+    intro:SetWidth(512)
+
+    local colW = 250
+    local function card(title, icon, body, x)
+        local c = QM:Card(f)
+        c:SetPoint("TOPLEFT", x, -78)
+        c:SetSize(colW, 210)
+        local ic = c:CreateTexture(nil, "ARTWORK")
+        ic:SetSize(28, 28)
+        ic:SetPoint("TOPLEFT", 10, -10)
+        ic:SetTexture(icon)
+        ic:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        local t = Label(c, title, "GameFontNormalLarge")
+        t:SetPoint("LEFT", ic, "RIGHT", 8, 0)
+        local b = Label(c, body, "GameFontHighlightSmall")
+        b:SetPoint("TOPLEFT", 12, -48)
+        b:SetWidth(colW - 24)
+        b:SetSpacing(2)
+        return c
+    end
+    local left = card("Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout",
+        "You're at a battlemaster.\n\n" ..
+        "1. Pick the battlegrounds you'll queue, how many people, and a tip if you want one.\n" ..
+        "2. Press Start queuing. Everyone waiting shows up: Que Me players, the Group Finder and chat.\n" ..
+        "3. Pick who joins, then press Join as Group at the battlemaster.", 20)
+    local right = card("Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02",
+        "You're anywhere else.\n\n" ..
+        "1. Your role comes from your talents. Pick your battlegrounds.\n" ..
+        "2. Press Sign me up so queuers can see you, or Ask for a spot with any queuer in the list.\n" ..
+        "3. When a queuer picks you, you get an alert and the invite is accepted for you.", 290)
+
+    local note = Label(f, "Tips are requests only, paid by trade. Settings, sounds and alerts are on the Options tab. " ..
+        "Open Que Me any time with /qm or the minimap button.", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 4, -10)
+    note:SetWidth(512)
+
+    local function go(tab)
+        f:Hide()
+        QM:ShowUI(tab)
+    end
+    local b1 = Button(f, "Be the Queuer", 140, 24)
+    b1:SetPoint("BOTTOMLEFT", 20, 18)
+    b1:SetScript("OnClick", function() go("host") end)
+    local b2 = Button(f, "Find a Queuer", 140, 24)
+    b2:SetPoint("LEFT", b1, "RIGHT", 8, 0)
+    b2:SetScript("OnClick", function() go("find") end)
+    local done = Button(f, "Got it", 100, 24)
+    done:SetPoint("BOTTOMRIGHT", -20, 18)
+    done:SetScript("OnClick", function() f:Hide() end)
+    return f
+end
+
+function QM:ShowWelcome()
+    ui.welcome = ui.welcome or BuildWelcome()
+    if self.db then self.db.welcomeSeen = true end
+    ui.welcome:Show()
+end
+
+-- First run only, and never in combat or inside a battleground.
+function QM:MaybeShowWelcome()
+    if not self.db or self.db.welcomeSeen then return end
+    if InCombatLockdown and InCombatLockdown() then return end
+    local _, instanceType = GetInstanceInfo()
+    if instanceType == "pvp" or instanceType == "arena" then return end
+    self:ShowWelcome()
 end

@@ -111,7 +111,7 @@ local function pump()
     end
 end
 
-C_Timer.NewTicker(1, function()
+QM.Ticker(1, "sync", function()
     tokens = math.min(4, tokens + 1)
     pump()
 end)
@@ -509,9 +509,9 @@ function QM:InitSync()
     end
     local f = CreateFrame("Frame")
     f:RegisterEvent("CHAT_MSG_ADDON")
-    f:SetScript("OnEvent", function(_, _, prefix, msg, chatType, sender)
+    f:SetScript("OnEvent", QM.Safe("sync", function(_, _, prefix, msg, chatType, sender)
         if prefix == QM.STATS_PREFIX then QM:HandleStats(msg, sender, chatType) end
-    end)
+    end))
 end
 
 -- Called once the hidden channel is up.
@@ -536,7 +536,7 @@ function QM:StartStatsSync()
         end
     end)
     C_Timer.After(40, function() QM:BroadcastProfile(); QM:BroadcastGear() end)
-    C_Timer.NewTicker(1200, function()
+    QM.Ticker(1200, "sync", function()
         QM:PruneStats()
         if QM.PruneGear then QM:PruneGear() end
         QM:CheckWeekRollover()

@@ -619,9 +619,9 @@ local function groupClasses()
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
     for i = 1, n do
         local unit = raid and ("raid" .. i) or ("party" .. i)
-        if UnitExists(unit) and not UnitIsUnit(unit, "player") then
+        if QM.Yes(UnitExists(unit)) and not QM.Yes(UnitIsUnit(unit, "player")) then
             local _, c = UnitClass(unit)
-            out[#out + 1] = c or "?"
+            out[#out + 1] = QM.Plain(c) or "?"
         end
     end
     return out

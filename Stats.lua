@@ -221,10 +221,10 @@ function QM:ReadScoreRow(i) return readRow(i) end
 
 function QM:CaptureScoreboard()
     if self.capturedThisBG then return end
-    local winner = GetBattlefieldWinner and GetBattlefieldWinner()
+    local winner = GetBattlefieldWinner and self.Plain(GetBattlefieldWinner())
     if winner == nil then return end
     if SetBattlefieldScoreFaction then pcall(SetBattlefieldScoreFaction, nil) end
-    local n = GetNumBattlefieldScores and GetNumBattlefieldScores() or 0
+    local n = GetNumBattlefieldScores and tonumber(self.Plain(GetNumBattlefieldScores())) or 0
     if n < 2 then return end
     -- Numbers the game still hides: wait for the next update rather than record
     -- them wrong. If they stay hidden, record what can be read.
@@ -241,7 +241,7 @@ function QM:CaptureScoreboard()
     if hidden then
         self.hiddenScoreTries = (self.hiddenScoreTries or 0) + 1
         if self.hiddenScoreTries < 10 then
-            C_Timer.After(3, function() QM:CaptureScoreboard() end)
+            QM.After(3, "scoreboard", function() QM:CaptureScoreboard() end)
             return
         end
     end
@@ -531,29 +531,29 @@ pcall(f.RegisterEvent, f, "PVP_MATCH_COMPLETE")   -- not on every client
 local popState = {}
 local trade = {}
 
-f:SetScript("OnEvent", function(_, event, ...)
+f:SetScript("OnEvent", QM.Safe("stats", function(_, event, ...)
     if not QM.S then return end
     if event == "PLAYER_ENTERING_WORLD" then
         local _, instanceType = GetInstanceInfo()
         if instanceType ~= "pvp" then QM.capturedThisBG = nil; QM.hiddenScoreTries = nil end
         QM:CheckWeekRollover()
     elseif event == "UPDATE_BATTLEFIELD_SCORE" or event == "PVP_MATCH_COMPLETE" then
-        if not QM.capturedThisBG and GetBattlefieldWinner and GetBattlefieldWinner() ~= nil then
+        if not QM.capturedThisBG and GetBattlefieldWinner and QM.Plain(GetBattlefieldWinner()) ~= nil then
             -- Let the final numbers settle, then read them.
             if not QM.captureTimer then
                 QM.captureTimer = true
                 if RequestBattlefieldScoreData then RequestBattlefieldScoreData() end
-                C_Timer.After(2, function() QM.captureTimer = nil; QM:CaptureScoreboard() end)
+                QM.After(2, "scoreboard", function() QM.captureTimer = nil; QM:CaptureScoreboard() end)
             end
         end
     elseif event == "UPDATE_BATTLEFIELD_STATUS" then
         local maxId = (GetMaxBattlefieldID and GetMaxBattlefieldID()) or (MAX_BATTLEFIELD_QUEUES or 3)
         for i = 1, maxId do
-            local status = GetBattlefieldStatus(i)
+            local status = QM.Plain((GetBattlefieldStatus(i)))
             if status == "confirm" and popState[i] ~= "confirm" and QM.hosting then QM:CountQueuePop() end
             popState[i] = status
         end
-        if GetBattlefieldWinner and GetBattlefieldWinner() ~= nil and not QM.capturedThisBG and RequestBattlefieldScoreData then
+        if GetBattlefieldWinner and QM.Plain(GetBattlefieldWinner()) ~= nil and not QM.capturedThisBG and RequestBattlefieldScoreData then
             RequestBattlefieldScoreData()
         end
     elseif event == "TRADE_SHOW" then
@@ -581,14 +581,14 @@ f:SetScript("OnEvent", function(_, event, ...)
         -- UI_INFO_MESSAGE arrives around the same time; clear a moment later.
         C_Timer.After(1, function() trade.ready = false; trade.partner = nil end)
     end
-end)
+end))
 
 -- Backup: some clients may not send score updates after the win, so check every few seconds in a BG.
-C_Timer.NewTicker(5, function()
+QM.Ticker(5, "stats", function()
     if not QM.S or QM.capturedThisBG then return end
     local _, instanceType = GetInstanceInfo()
-    if instanceType == "pvp" and GetBattlefieldWinner and GetBattlefieldWinner() ~= nil then
+    if instanceType == "pvp" and GetBattlefieldWinner and QM.Plain(GetBattlefieldWinner()) ~= nil then
         if RequestBattlefieldScoreData then RequestBattlefieldScoreData() end
-        C_Timer.After(2, function() QM:CaptureScoreboard() end)
+        QM.After(2, "scoreboard", function() QM:CaptureScoreboard() end)
     end
 end)

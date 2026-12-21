@@ -50,10 +50,10 @@ The General tab shows your honor against the cap, honor gained this session and 
 - Whispers and invites to players without Que Me carry a short "Que Me (free addon on CurseForge)" line, so they know where the invite came from. Turn it off in Options.
 
 ## Commands
-`/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm bg` · `/qm bgtest` · `/qm bgsetup` · `/qm bgrestore` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm guild` · `/qm minimap`
+`/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm bg` · `/qm bgtest` · `/qm bgsetup` · `/qm bgrestore` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm guild` · `/qm minimap` · `/qm welcome` · `/qm version` · `/qm errors`
 
 ## Tests
-`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. `lua5.1 tests/groupfinder_test.lua .` checks that delisted Group Finder players leave the list. `lua5.1 tests/queuer_test.lua .` checks specs from talents and that waiting players show before you start queuing. It stubs the game API, so it is not a substitute for testing in game.
+`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. `lua5.1 tests/groupfinder_test.lua .` checks that delisted Group Finder players leave the list. `lua5.1 tests/queuer_test.lua .` checks specs from talents and that waiting players show before you start queuing. `lua5.1 tests/release_test.lua .` checks the version check, the error guard, hidden chat values and the alert options. It stubs the game API, so it is not a substitute for testing in game.
 
 ## Known limits
 - Forever's patch notes say addon messages in custom channels were being re-enabled in Update 1. If your server still blocks them, `/qm status` shows "text mode": button presses then send hidden tagged text instead, and whispers still carry requests and picks.

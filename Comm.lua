@@ -257,6 +257,110 @@ function handlers.PROBE(sender, t, via)
     end
 end
 
+------------------------------------------------------------------------
+-- Version check
+--
+-- Each Que Me says its version when it logs in (hidden channel and guild) and
+-- when someone joins its group. A copy that hears a newer version tells the
+-- player once per session. In a group, a newer copy that hears an older one
+-- answers in the group (at most every 5 minutes), so old betas learn about the
+-- update even if nobody new logs in. From outside the group a newer version
+-- only counts once two different players have it, so one person can't fake it.
+------------------------------------------------------------------------
+QM.peerVersions = {}            -- name -> version heard
+local newerFrom = {}            -- version -> { [name] = true }
+local warnedVersion
+local lastGroupVersion = 0
+local groupVersionPending = false
+
+local GROUP_VIA = { PARTY = true, RAID = true, INSTANCE_CHAT = true, BATTLEGROUND = true }
+
+function QM:GroupChatType()
+    if IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+    if IsInRaid and IsInRaid() then return "RAID" end
+    if IsInGroup and IsInGroup() then return "PARTY" end
+end
+
+local function sendToGroup(msg)
+    local chat = QM:GroupChatType()
+    if not chat then return false end
+    if not QM:SendAddon(msg, chat) and chat == "INSTANCE_CHAT" then QM:SendAddon(msg, "RAID") end
+    return true
+end
+
+function QM:VersionMessage() return self:Encode("VER", self.version) end
+
+-- At login: tell the network and the guild, and the group if I'm in one.
+function QM:SendVersion()
+    self:Broadcast(self:VersionMessage(), false)
+    self:SendGroupVersion(true)
+end
+
+-- Tell my group my version, at most once a minute (force skips the wait).
+function QM:SendGroupVersion(force)
+    if not self:GroupChatType() then return end
+    if not force and time() - lastGroupVersion < 60 then return end
+    lastGroupVersion = time()
+    sendToGroup(self:VersionMessage())
+end
+
+function QM:NewerVersionNotice(v)
+    if warnedVersion and QM.CompareVersions(v, warnedVersion) <= 0 then return end
+    warnedVersion = v
+    self.newerVersion = v
+    self:Print(string.format("|cffff8040A newer Que Me is out: v%s (you have v%s). Update it on CurseForge so you and your group stay in step.|r",
+        v, self.version))
+    self:Changed()
+end
+
+function handlers.VER(sender, t, via)
+    local v = t[2]
+    if not QM.ParseVersion(v) then return end
+    QM.peerVersions[sender] = v
+    local cmp = QM.CompareVersions(v, QM.version)
+    if cmp > 0 then
+        if GROUP_VIA[via] then
+            QM:NewerVersionNotice(v)
+        else
+            newerFrom[v] = newerFrom[v] or {}
+            newerFrom[v][sender] = true
+            local n = 0
+            for _ in pairs(newerFrom[v]) do n = n + 1 end
+            if n >= 2 then QM:NewerVersionNotice(v) end
+        end
+    elseif cmp < 0 and GROUP_VIA[via] and not groupVersionPending and time() - lastGroupVersion >= 300 then
+        -- Wait a moment: another newer copy in the group may answer first.
+        groupVersionPending = true
+        QM.After(1 + math.random() * 4, "version", function()
+            groupVersionPending = false
+            if time() - lastGroupVersion >= 300 then QM:SendGroupVersion(true) end
+        end)
+    end
+end
+
+function QM:PrintVersions()
+    self:Print("You have Que Me " .. (self.version == "dev build" and "(dev build)" or ("v" .. self.version)) ..
+        (self.newerVersion and ("; v" .. self.newerVersion .. " is out.") or "."))
+    local list = {}
+    for name, v in pairs(self.peerVersions) do list[#list + 1] = self:Short(name) .. " v" .. v end
+    table.sort(list)
+    if #list > 0 then self:Print("Heard from: " .. table.concat(list, ", ")) end
+end
+
+-- Someone joined my group: say my version once things settle.
+local lastGroupSize = 0
+function QM:VersionRosterChanged()
+    local n = GetNumGroupMembers and tonumber(QM.Plain(GetNumGroupMembers())) or 0
+    local grew = n > lastGroupSize
+    lastGroupSize = n
+    if not grew or n < 2 or self.versionRosterPending then return end
+    self.versionRosterPending = true
+    QM.After(3, "version", function()
+        QM.versionRosterPending = nil
+        QM:SendGroupVersion(false)
+    end)
+end
+
 function QM:HandleMessage(msg, sender, via)
     if not msg or not sender then return end
     sender = self:FullName(sender)
@@ -271,27 +375,40 @@ function QM:InitComm()
     local f = CreateFrame("Frame")
     f:RegisterEvent("CHAT_MSG_ADDON")
     f:RegisterEvent("CHAT_MSG_CHANNEL")
-    f:SetScript("OnEvent", function(_, event, ...)
-        if event == "CHAT_MSG_ADDON" then
+    f:RegisterEvent("GROUP_ROSTER_UPDATE")
+    local P = QM.Plain
+    f:SetScript("OnEvent", QM.Safe("addon messages", function(_, event, ...)
+        if event == "GROUP_ROSTER_UPDATE" then
+            QM:VersionRosterChanged()
+        elseif event == "CHAT_MSG_ADDON" then
             local prefix, msg, chatType, sender = ...
+            prefix, msg, sender = P(prefix), P(msg), P(sender)
             if prefix == QM.PREFIX then QM:HandleMessage(msg, sender, chatType) end
         else
             local msg, sender, _, _, _, _, _, _, baseName = ...
-            if baseName and baseName:lower() == QM.CHANNEL:lower() and msg and msg:sub(1, #QM.TEXT_TAG) == QM.TEXT_TAG then
+            msg, sender, baseName = P(msg), P(sender), P(baseName)
+            if type(baseName) == "string" and baseName:lower() == QM.CHANNEL:lower()
+                and type(msg) == "string" and msg:sub(1, #QM.TEXT_TAG) == QM.TEXT_TAG then
                 QM:HandleMessage(msg:sub(#QM.TEXT_TAG + 1), sender, "TEXT")
             end
         end
-    end)
+    end))
 
     -- Hide our tagged text and the channel's join/leave notices from chat windows.
     if ChatFrame_AddMessageEventFilter then
+        -- Chat filters run inside the chat window's own code: never let them
+        -- error, and never touch a hidden value, or chat itself breaks.
         ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL", function(_, _, msg, _, _, _, _, _, _, _, baseName)
-            if (baseName and baseName:lower() == QM.CHANNEL:lower()) or (msg and msg:sub(1, #QM.TEXT_TAG) == QM.TEXT_TAG) then
-                return true
-            end
+            local ok, hide = pcall(function()
+                msg, baseName = P(msg), P(baseName)
+                return (type(baseName) == "string" and baseName:lower() == QM.CHANNEL:lower())
+                    or (type(msg) == "string" and msg:sub(1, #QM.TEXT_TAG) == QM.TEXT_TAG)
+            end)
+            if ok and hide then return true end
         end)
         local function hideNotice(_, _, _, _, _, _, _, _, _, _, baseName)
-            if baseName and baseName:lower() == QM.CHANNEL:lower() then return true end
+            baseName = P(baseName)
+            if type(baseName) == "string" and baseName:lower() == QM.CHANNEL:lower() then return true end
         end
         ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL_NOTICE", hideNotice)
         ChatFrame_AddMessageEventFilter("CHAT_MSG_CHANNEL_NOTICE_USER", hideNotice)

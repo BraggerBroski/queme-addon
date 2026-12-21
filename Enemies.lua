@@ -418,7 +418,7 @@ local ev = CreateFrame("Frame")
 for _, e in ipairs({ "UPDATE_BATTLEFIELD_SCORE", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED", "PLAYER_ENTERING_WORLD" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", function(_, event)
+ev:SetScript("OnEvent", QM.Safe("enemy frames", function(_, event)
     if not QM.db then return end
     if event == "UPDATE_BATTLEFIELD_SCORE" then QM:OnBGScore()
     elseif event == "PLAYER_REGEN_ENABLED" then if pending then QM:LayoutEnemies(pending) end
@@ -428,7 +428,7 @@ ev:SetScript("OnEvent", function(_, event)
         QM.BGRoster, QM.BGRosterByKey = {}, {}
         if not (InCombatLockdown and InCombatLockdown()) and frame then enemies = {}; frame:Hide() end
     else QM:EnemyTick() end
-end)
+end))
 if C_Timer and C_Timer.NewTicker then
-    C_Timer.NewTicker(0.25, function() if BT.bg or (frame and frame:IsShown()) then QM:EnemyTick() end end)
+    QM.Ticker(0.25, "enemy frames", function() if BT.bg or (frame and frame:IsShown()) then QM:EnemyTick() end end)
 end
