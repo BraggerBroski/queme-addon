@@ -60,12 +60,37 @@ assert(A.QM.players["Bob-Realm"] and A.QM.players["Cat-Realm"], "waiting players
 -- Auto refresh searches at most every 30 seconds.
 local searches = 0
 A.env.C_LFGList.Search = function() searches = searches + 1 end
-A.QM.lastRefresh = nil
+A.QM.lastRefresh, A.QM.lastScan = nil, nil
 A.QM:AutoRefresh(); A.QM:AutoRefresh()
 assert(searches == 1, "throttled")
 H.advance(31)
 A.QM:AutoRefresh()
 assert(searches == 2, "searches again after 30s")
 for _, m in ipairs(A.prints) do assert(not m:find("Searching the Group Finder"), "auto search is quiet") end
+
+-- The browse pane keeps its shown flag while the Group Finder is closed: that
+-- must not stop the search when the tab opens.
+_G.LFGBrowseFrame = { IsShown = function() return true end, IsVisible = function() return false end }
+_G.LFGParentFrame = { IsShown = function() return false end, IsVisible = function() return false end }
+A.QM.lastRefresh, A.QM.lastScan = nil, nil
+searches = 0
+A.QM:AutoRefresh()
+assert(searches == 1, "searches with the Group Finder closed")
+_G.LFGParentFrame.IsVisible = function() return true end
+A.QM.lastRefresh, A.QM.lastScan = nil, nil
+A.QM:AutoRefresh()
+assert(searches == 1, "leaves an open Group Finder alone")
+_G.LFGParentFrame, _G.LFGBrowseFrame = nil, nil
+
+-- One Search call per click, with the category alone (WoW Forever allows one
+-- protected call per click), made before any chat send.
+local calls, order = {}, {}
+A.env.C_LFGList.Search = function(...) calls[#calls + 1] = select("#", ...); order[#order + 1] = "search" end
+local realSend = A.env.SendChatMessage
+A.env.SendChatMessage = function(...) order[#order + 1] = "chat"; return realSend(...) end
+A.QM:Refresh()
+assert(#calls == 1 and calls[1] == 1, "exactly one Search(category) call")
+assert(order[1] == "search", "search comes first")
+A.env.SendChatMessage = realSend
 
 print("QUEUER TESTS PASSED")

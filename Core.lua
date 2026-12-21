@@ -385,8 +385,10 @@ end
 
 function QM:Refresh(quiet)
     self.lastRefresh = time()
-    self:Broadcast(self:Encode("REQ", UnitFactionGroup("player"), self:Bracket()), true)
+    -- Search first: a click allows only one protected call on WoW Forever, and
+    -- the text-mode channel fallback below is one too.
     if self.db.scanGroupFinder and self.ScanGroupFinder then self:ScanGroupFinder(quiet) end
+    self:Broadcast(self:Encode("REQ", UnitFactionGroup("player"), self:Bracket()), not quiet)
 end
 
 -- The game only lets an addon search the Group Finder right after a click or a
@@ -396,11 +398,16 @@ end
 QM.AUTO_REFRESH = 30
 function QM:AutoRefresh()
     if not self.db then return end
-    if self.lastRefresh and time() - self.lastRefresh < self.AUTO_REFRESH then return end
+    -- Only a search that went out counts: if the Group Finder wasn't ready
+    -- (no battleground category yet), try again on the next click.
+    if self.lastScan and time() - self.lastScan < self.AUTO_REFRESH then return end
+    if self.lastRefresh and time() - self.lastRefresh < 5 then return end
     -- Don't replace a search the user is looking at in the Group Finder window.
-    for _, n in ipairs({ "LFGBrowseFrame", "LFGListFrame", "PVEFrame" }) do
+    -- IsVisible, not IsShown: the browse pane keeps its shown flag while its
+    -- window is closed.
+    for _, n in ipairs({ "LFGParentFrame", "LFGListFrame", "PVEFrame" }) do
         local f = _G[n]
-        if f and f.IsShown and f:IsShown() then return end
+        if f and f.IsVisible and f:IsVisible() then return end
     end
     self:Refresh(true)
 end

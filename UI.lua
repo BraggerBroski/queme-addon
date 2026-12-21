@@ -140,89 +140,6 @@ end
 
 
 ------------------------------------------------------------------------
--- My Group tab
-------------------------------------------------------------------------
-local function BuildGroup(p)
-    local card = QM:Card(p, "Your group")
-    card:SetPoint("TOPLEFT", 10, -4); card:SetPoint("TOPRIGHT", -10, -4); card:SetHeight(92)
-    ui.grpLead = Label(card, "", "GameFontHighlight")
-    ui.grpLead:SetPoint("TOPLEFT", 12, -28)
-    ui.grpQueue = Label(card, "", "GameFontHighlightSmall")
-    ui.grpQueue:SetPoint("TOPLEFT", 12, -48)
-    ui.grpListing = Label(card, "", "GameFontHighlightSmall")
-    ui.grpListing:SetPoint("TOPLEFT", 12, -66)
-    ui.grpListing:SetWidth(440); ui.grpListing:SetWordWrap(false)
-
-    ui.grpRate = Button(card, "Rate my group", 140, 24)
-    ui.grpRate:SetPoint("TOPRIGHT", -12, -24)
-    ui.grpRate:SetScript("OnClick", function() QM:ShowRatePrompt() end)
-    Tooltip(ui.grpRate, "Rate my group", "Thumbs up or down for each teammate. It goes on their Que Me reputation. You can change your vote for a week.")
-    ui.grpStop = Button(card, "Stop queuing", 140, 22)
-    ui.grpStop:SetPoint("TOPRIGHT", ui.grpRate, "BOTTOMRIGHT", 0, -6)
-    ui.grpStop:SetScript("OnClick", function() QM:StopHosting() end)
-    Tooltip(ui.grpStop, "Stop queuing", "Takes your group off Que Me for good. Your group stays together.")
-
-    ui.grpList = List(p, -104, {
-        { "Player", 0, 140 }, { "Role", 142, 56 }, { "Lvl", 200, 30 }, { "Que Me", 232, 64 }, { "Your vote", 300, 80 },
-    }, function(r, m)
-        r.cells[1]:SetText((m.leader and "|cffffd100*|r " or "") .. QM:ClassColor(m.class, QM:Short(m.name)))
-        r.cells[2]:SetText(m.leader and "|cffffd100Leader|r" or m.role == "HEAL" and "|cff33ff99Heal|r"
-            or m.role == "DPS" and "|cffff6060DPS|r" or "|cff888888?|r")
-        r.cells[3]:SetText(m.level and m.level > 0 and m.level or "?")
-        r.cells[4]:SetText(m.addon and "|cff33ff99Yes|r" or "|cff888888No|r")
-        local v = QM:MyRating(m.name)
-        r.cells[5]:SetText(v == 1 and "|cff33ff99Thumbs up|r" or v == -1 and "|cffff6060Thumbs down|r" or "|cff888888None yet|r")
-        if QM:CanRate(m.name) then
-            setButton(r.btn1, v == 1 and "|cff33ff99Up|r" or "Up", function() QM:Rate(m.name, 1); QM:Changed() end)
-            setButton(r.btn2, v == -1 and "|cffff6060Down|r" or "Down", function() QM:Rate(m.name, -1); QM:Changed() end)
-        else
-            setButton(r.btn1, nil); setButton(r.btn2, nil)
-        end
-    end)
-
-    ui.grpAsk = Check(p, "Ask me to rate my group after each battleground", function(on) QM.db.ratePrompt = on end)
-    ui.grpAsk:SetPoint("BOTTOMLEFT", 10, 10)
-    ui.grpStatus = Label(p, "", "GameFontDisableSmall")
-    ui.grpStatus:SetPoint("BOTTOMRIGHT", -12, 18)
-end
-
-function QM:RefreshGroupTab()
-    local g = self:QueMeGroup()
-    local leader = g and g.leader
-    local members = self:GroupMembers()
-    local how = (g and (g.queMe or self.hosting)) and "  ·  |cff33ff99formed with Que Me|r" or ""
-    if not g then
-        ui.grpLead:SetText("|cff888888You're not in a group.|r")
-        ui.grpListing:SetText("|cff888888Find a queuer, or be the queuer, and your group shows here.|r")
-    elseif self.hosting then
-        ui.grpLead:SetText("You're the |cffffd100Queuer|r  ·  " .. self:GroupSize() .. " in group" .. how)
-    elseif leader and self:IsMe(leader) then
-        ui.grpLead:SetText("You lead this group  ·  " .. self:GroupSize() .. " in group" .. how)
-    elseif leader then
-        ui.grpLead:SetText("In |cffffd100" .. self:Short(leader) .. "|r's group  ·  " .. self:GroupSize() .. " in group" .. how)
-    else
-        ui.grpLead:SetText("Your group  ·  " .. self:GroupSize() .. " in group" .. how)
-    end
-    ui.grpQueue:SetText("Queue: " .. self:QueueStatusText())
-    if self.hosting then
-        local size = self:GroupSize() .. "/" .. (self.db.hostMax or 5)
-        local txt = self.unlistedFull and ("|cffffd100Full (" .. size .. "): your Que Me listing is down.|r")
-            or ("|cff33ff99Listed on Que Me (" .. size .. ").|r")
-        if self:IsListedInGroupFinder() then
-            txt = txt .. (self.unlistedFull and " |cffff6060Still in the Group Finder: remove it there.|r" or " Also in the Group Finder.")
-        end
-        ui.grpListing:SetText(txt)
-    elseif g then
-        ui.grpListing:SetText("")
-    end
-    ui.grpStop:SetShown(self.hosting and true or false)
-    if #members > 0 then ui.grpRate:Enable() else ui.grpRate:Disable() end
-    ui.grpList:Fill(members, g and "Nobody else in your group yet." or "Not in a group.")
-    ui.grpAsk:SetChecked(self.db.ratePrompt and true or false)
-    ui.grpStatus:SetText("Votes can be changed for a week after you group.")
-end
-
-------------------------------------------------------------------------
 -- Leaderboard tab
 ------------------------------------------------------------------------
 local STATS = { "dmg", "heal", "kb", "hk", "w", "ratio", "g" }
@@ -1213,7 +1130,7 @@ function QM:InitUI()
     BuildGeneral(ui.panels.general)
     QM:BuildFindPanel(ui.panels.find)
     QM:BuildHostPanel(ui.panels.host)
-    BuildGroup(ui.panels.group)
+    QM:BuildGroupPanel(ui.panels.group)
     BuildBoard(ui.panels.board)
     BuildHistory(ui.panels.history)
     QM:BuildProfilePanel(ui.panels.profile)
@@ -1290,7 +1207,7 @@ function QM:RefreshUI()
     elseif ui.tab == "host" then
         self:RefreshHostPanel()
     elseif ui.tab == "group" then
-        self:RefreshGroupTab()
+        self:RefreshGroupPanel()
     elseif ui.tab == "history" then
         self:RefreshHistory()
     elseif ui.tab == "board" then
