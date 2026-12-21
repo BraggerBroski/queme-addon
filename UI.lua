@@ -790,7 +790,7 @@ local function BuildBGTools(p)
     end
     ui.bgChecks = {}
     toggle(left, "bgTimers", "Base timers and flag carriers",
-        "A countdown on every base being taken, colored by the side that takes it, and who has the flag. Shift-click a timer to tell your team.", -26)
+        "A countdown on every base being taken, colored by the side that takes it, and who has the flag. Click a timer to tell your team in battleground chat, like \"Que Me: Stables will be captured by Horde in 0:42\".", -26)
     toggle(left, "bgPredict", "Win prediction",
         "Works out from the score who reaches the end first, when, the final score, and how many bases you need to win.", -50)
     toggle(left, "bgQueuePop", "Time left to enter a popped queue", nil, -74)

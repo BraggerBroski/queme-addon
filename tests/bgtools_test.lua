@@ -176,4 +176,14 @@ assert(cvars.nameplateMaxDistance == "20" and cvars.nameplateShowEnemies == "0" 
 assert(cvars.cameraDistanceMaxZoomFactor == "3")
 assert(not QM:BGSetupApplied())
 
+-- Timer callouts: "Que Me: Stables will be captured by Horde in 0:42", to battleground chat.
+assert(BT.TimerText("Stables", "H", 42) == "Stables will be captured by Horde in 0:42")
+assert(BT.TimerText("Farm", nil, 5) == "Farm will be captured in 0:05")
+local said
+env.LE_PARTY_CATEGORY_INSTANCE = 2
+env.IsInGroup = function(cat) return cat == 2 end
+env.C_ChatInfo.SendChatMessage = function(msg, chat) said = { msg, chat } end
+BT.Announce(BT.TimerText("Stables", "H", 42))
+assert(said[1] == "Que Me: Stables will be captured by Horde in 0:42" and said[2] == "INSTANCE_CHAT")
+
 print("BG TOOLS TESTS PASSED")

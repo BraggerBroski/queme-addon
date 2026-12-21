@@ -3,7 +3,7 @@
 ## v0.5.0
 ### New: BG Tools
 A new **BG Tools** tab with tools for inside the battleground. Everything works in every client language: bases are followed on the map and names are matched against the scoreboard, not read from chat words.
-- **Base timers.** A countdown on every base being assaulted in Arathi Basin, Alterac Valley and Darkspear Islands, colored by the side that will take it, soonest first. Darkspear Islands learns its capture time from the first base it sees taken. Shift-click a timer to tell your team ("Stables: Horde takes it in 0:42").
+- **Base timers.** A countdown on every base being assaulted in Arathi Basin, Alterac Valley and Darkspear Islands, colored by the side that will take it, soonest first. Darkspear Islands learns its capture time from the first base it sees taken. Click a timer to tell your team in battleground chat: "Que Me: Stables will be captured by Horde in 0:42". Click a flag carrier to call out who has the flag.
 - **Win prediction.** From the score at the top of the screen: who reaches the end first, when, the final score, and how many bases you need to hold to win. Arathi Basin uses the known rates; other battlegrounds measure them while you play and remember them.
 - **Flag carriers.** Who has the flag in Warsong Gulch and Darkspear Islands, and for how long.
 - **Time to enter.** When a queue pops, a bar counts down how long you have to enter.

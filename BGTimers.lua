@@ -477,11 +477,24 @@ function BT.PlaceFrame(frame, key, dp, dx, dy)
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint(dp, UIParent, dp, dx, dy) end
 end
 
--- Tell my team about a timer (a click, so the game allows it).
+-- Tell my team about a timer. Only ever from a click, which the game allows.
+-- Battleground chat reaches the whole team; outside one, raid or party.
 local function announce(text)
-    local chat = (IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)) and "INSTANCE_CHAT"
-        or (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
-    if chat then SendChatMessage(text, chat) else QM:Print(text) end
+    text = "Que Me: " .. text
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    local inBG = IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
+    local chat = inBG and "INSTANCE_CHAT" or (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
+    if not chat then QM:Print(text); return end
+    if not pcall(send, text, chat) and chat == "INSTANCE_CHAT" then pcall(send, text, "RAID") end
+end
+BT.Announce = announce
+
+-- What a timer row says when clicked.
+function BT.TimerText(name, side, left)
+    if side then
+        return string.format("%s will be captured by %s in %s", name, sideName(side), fmt(left))
+    end
+    return string.format("%s will be captured in %s", name, fmt(left))
 end
 
 local function makeRow(parent, i)
@@ -510,13 +523,15 @@ local function makeRow(parent, i)
     r:SetScript("OnDragStart", function() if not QM.db.bgLocked then parent:StartMoving() end end)
     r:SetScript("OnDragStop", function() parent:StopMovingOrSizing(); savePos(parent, "bar") end)
     r:SetScript("OnClick", function(self)
-        if IsShiftKeyDown() and self.say then announce(self.say) end
+        local text = type(self.say) == "function" and self.say() or self.say
+        if not text then return end
+        if self.sample then QM:Print("Sample, only you see it: Que Me: " .. text) else announce(text) end
     end)
     r:SetScript("OnEnter", function(self)
         if not self.say then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(self.text:GetText() or "")
-        GameTooltip:AddLine("Shift-click to tell your team.", 1, 1, 1)
+        GameTooltip:AddLine("Click to tell your team in battleground chat.", 1, 1, 1)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -552,7 +567,8 @@ end
 -- Sample content for placing the bar outside a battleground.
 local function previewItems(t)
     local items = {
-        { text = "Stables", side = "H", left = 41 - (t % 60), dur = 60, icon = "Interface\\Icons\\Ability_Mount_RidingHorse" },
+        { text = "Stables", side = "H", left = 41 - (t % 60), dur = 60, icon = "Interface\\Icons\\Ability_Mount_RidingHorse",
+          sample = true, say = BT.TimerText("Stables", "H", math.max(0, 41 - (t % 60))) },
         { text = "Lumber Mill", side = "A", left = 57 - (t % 60), dur = 60, icon = "Interface\\Icons\\INV_TradeskillItem_03" },
         { text = "Flag: Their carrier", side = "H", elapsed = t % 90, icon = "Interface\\Icons\\INV_BannerPVP_01" },
     }
@@ -570,16 +586,23 @@ function QM:RefreshBGBar(t)
     else
         if inBG and db.bgTimers then
             for _, tm in ipairs(BT:ActiveTimers(t)) do
+                local id = tm.id
                 items[#items + 1] = { text = tm.name, side = tm.side, left = tm.left, dur = tm.dur,
-                    say = string.format("%s: %s %s in %s", tm.name, sideName(tm.side),
-                        tm.side and "takes it" or "flips", fmt(tm.left)) }
+                    say = function()
+                        -- The time at the moment of the click, not of the last refresh.
+                        local n = BT.nodes[id]
+                        local left = n and n.start and math.max(0, n.dur - (now() - n.start)) or tm.left
+                        return BT.TimerText(tm.name, n and n.side or tm.side, left)
+                    end }
             end
         end
         if inBG and (db.bgTimers or db.bgEnemies) then
             for key, c in pairs(BT.carriers) do
                 local p = self.BGRosterByKey and self.BGRosterByKey[key]
                 local nm = p and self:ClassColor(p.class, p.short) or key
+                local plain = p and p.short or key
                 items[#items + 1] = { text = "Flag: " .. nm, side = c.side, elapsed = t - c.t,
+                    say = string.format("%s has the flag (%s)", plain, fmt(t - c.t)),
                     icon = "Interface\\Icons\\INV_BannerPVP_0" .. (c.side == "A" and "2" or "1") }
             end
         end
@@ -630,7 +653,7 @@ function QM:RefreshBGBar(t)
             r.bar:SetValue(1)
             r.time:SetText(it.elapsed and fmt(it.elapsed) or "")
         end
-        r.say = it.say
+        r.say, r.sample = it.say, it.sample
         r:Show()
     end
     for i = #items + 1, #f.rows do f.rows[i]:Hide() end

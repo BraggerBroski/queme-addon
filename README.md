@@ -33,7 +33,7 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 
 ## BG Tools
 The **BG Tools** tab has tools for inside the battleground:
-- **Base timers**: a countdown on each base being taken, colored by the side that takes it. Shift-click one to tell your team.
+- **Base timers**: a countdown on each base being taken, colored by the side that takes it. Click one to tell your team in battleground chat ("Que Me: Stables will be captured by Horde in 0:42").
 - **Win prediction**: who wins, when, the final score and how many bases you need.
 - **Flag carriers** in Warsong Gulch and Darkspear Islands, and a countdown to enter a popped queue.
 - **Enemy frames**: one bar per enemy from the scoreboard. Click to target. Shows last seen health, healers, how many of your team target each enemy, who targets you and the flag carrier.
