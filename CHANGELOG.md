@@ -1,5 +1,9 @@
 # Que Me
 
+## v1.0.1
+### Fixed
+- **Still no base timers in Arathi Basin.** On WoW Forever each Arathi Basin base swaps its map marker for a new one every time it is assaulted or taken, so Que Me saw a brand-new base instead of a change and never started a countdown. Bases are now followed by name (or by where they are on the map), so assaults start a timer again.
+
 ## v1.0.0
 The first full release of Que Me, with everything from the v0.7 betas.
 
