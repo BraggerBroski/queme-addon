@@ -294,23 +294,84 @@ function BT:SideFor(name, t)
     return best
 end
 
+-- The map a battleground's bases are drawn on, for when the game doesn't say
+-- which map the player is on.
+BT.UIMAP = { WSG = 1460, AB = 1461, AV = 1459 }
+
+-- What a base marker looks like right now: its icon number, or the name of its
+-- picture when the game draws it from an atlas (Arathi Basin on WoW Forever).
+function BT.Picture(info)
+    if type(info) ~= "table" then return nil end
+    local idx = QM.Plain(info.textureIndex)
+    if type(idx) == "number" and idx > 0 then return idx end
+    local atlas = QM.Plain(info.atlasName)
+    if type(atlas) == "string" and atlas ~= "" then
+        local kit = QM.Plain(info.uiTextureKit)
+        return type(kit) == "string" and kit ~= "" and (kit .. "-" .. atlas) or atlas
+    end
+    return nil
+end
+
+-- The base markers on the battleground map: the map I'm on, else the one the
+-- battleground is known to use.
+function BT:NodeMap()
+    local P = C_AreaPoiInfo
+    if not (P and P.GetAreaPOIForMap) then return nil end
+    local tried = {}
+    local maps = { C_Map and C_Map.GetBestMapForUnit and QM.Plain(C_Map.GetBestMapForUnit("player")), BT.UIMAP[self.bg or ""] }
+    for i = 1, 2 do
+        local map = maps[i]
+        if type(map) == "number" and not tried[map] then
+            tried[map] = true
+            local ok, ids = pcall(P.GetAreaPOIForMap, map)
+            if ok and type(ids) == "table" and #ids > 0 then return map, ids end
+        end
+    end
+    return maps[1] or maps[2], nil
+end
+
 function BT:ScanNodes(t)
-    if not (C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap and C_Map and C_Map.GetBestMapForUnit) then return end
-    local map = C_Map.GetBestMapForUnit("player")
-    if not map then return end
-    local ids = C_AreaPoiInfo.GetAreaPOIForMap(map)
+    if not (C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIInfo) then return end
+    local map, ids = self:NodeMap()
     if not ids then return end
     local changed
     for _, id in ipairs(ids) do
-        local info = C_AreaPoiInfo.GetAreaPOIInfo(map, id)
-        if info and type(QM.Plain(info.textureIndex)) == "number" then
+        id = QM.Plain(id)
+        local info = id and C_AreaPoiInfo.GetAreaPOIInfo(map, id)
+        local pic = BT.Picture(info)
+        if pic then
             local left = C_AreaPoiInfo.GetAreaPOISecondsLeft and QM.Plain(C_AreaPoiInfo.GetAreaPOISecondsLeft(id))
             local name = QM.Plain(info.name)
-            local what = self:NodeChange(id, name, info.textureIndex, t, self:SideFor(name, t), left)
+            local what = self:NodeChange(id, name, pic, t, self:SideFor(name, t), type(left) == "number" and left or nil)
             if what then changed = true end
         end
     end
     return changed
+end
+
+-- /qm bgdebug: what Que Me can see of the bases, for a bug report.
+function BT:DebugNodes()
+    QM:Print(string.format("Battleground: %s. Timers %s.", tostring(self.bg), QM.db and QM.db.bgTimers and "on" or "off"))
+    local best = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    local map, ids = self:NodeMap()
+    QM:Print(string.format("Map %s (best %s), %d markers.", tostring(QM.Plain(map)), tostring(QM.Plain(best)), ids and #ids or 0))
+    for _, id in ipairs(ids or {}) do
+        local info = C_AreaPoiInfo.GetAreaPOIInfo(map, QM.Plain(id) or 0)
+        if type(info) == "table" then
+            local function show(v)
+                if issecretvalue and issecretvalue(v) then return "hidden" end
+                return tostring(v)
+            end
+            QM:Print(string.format("  %s: %s icon=%s atlas=%s kit=%s", show(id), show(info.name), show(info.textureIndex),
+                show(info.atlasName), show(info.uiTextureKit)))
+        end
+    end
+    local n = 0
+    for _, node in pairs(self.nodes) do
+        n = n + 1
+        if node.start then QM:Print(string.format("  counting: %s %s", tostring(node.name), tostring(node.side))) end
+    end
+    QM:Print(n .. " bases followed.")
 end
 
 -- Bases counting down, soonest first.
@@ -420,8 +481,14 @@ function BT:Tick()
     if bg ~= self.bg then self:Reset(bg) end
     if bg then
         -- A value the game hides must not stop the timers or the bar.
-        if QM.db.bgTimers then pcall(self.ScanNodes, self, t) end
-        if QM.db.bgPredict or bg == "WSG" then pcall(self.UpdateScores, self, t) end
+        if QM.db.bgTimers then
+            local ok, err = pcall(self.ScanNodes, self, t)
+            if not ok and QM.RecordError then QM.RecordError("base timers", err) end
+        end
+        if QM.db.bgPredict or bg == "WSG" then
+            local ok, err = pcall(self.UpdateScores, self, t)
+            if not ok and QM.RecordError then QM.RecordError("score", err) end
+        end
         for side, f in pairs(self.flags) do
             if f.state == "dropped" and t - (f.t or 0) > BT.FLAG_DROP_RETURN then self.flags[side] = { state = "base" } end
         end
@@ -434,8 +501,18 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "AREA_POIS_UPDATED", "UPDATE_UI_WI
     "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "UPDATE_BATTLEFIELD_STATUS" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", QM.Safe("bg timers", function(_, event, msg)
+pcall(ev.RegisterEvent, ev, "ADDON_ACTION_BLOCKED")
+ev:SetScript("OnEvent", QM.Safe("bg timers", function(_, event, msg, fn)
     if not QM.db then return end
+    if event == "ADDON_ACTION_BLOCKED" then
+        -- A timer callout the game refused: offer it in the chat box instead.
+        local c = BT.lastCallout
+        if msg == "QueMe" and c and now() - c.t < 2 and type(fn) == "string" and fn:find("ChatMessage") then
+            BT.lastCallout = nil
+            BT.OfferInChatBox(c.text, c.slash)
+        end
+        return
+    end
     if event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" then BT:OnSystemMessage(msg, "A", now())
     elseif event == "CHAT_MSG_BG_SYSTEM_HORDE" then BT:OnSystemMessage(msg, "H", now())
     elseif event == "CHAT_MSG_BG_SYSTEM_NEUTRAL" then BT:OnSystemMessage(msg, nil, now()) end
@@ -484,15 +561,57 @@ function BT.PlaceFrame(frame, key, dp, dx, dy)
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint(dp, UIParent, dp, dx, dy) end
 end
 
+-- Where a callout goes: battleground chat reaches the whole team; outside one,
+-- raid or party. Returns the chat type and the slash command that opens it.
+function BT.CalloutChat()
+    local inBG = IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
+    if inBG then return "INSTANCE_CHAT", SLASH_INSTANCE_CHAT1 or "/i" end
+    if IsInRaid and IsInRaid() then return "RAID", SLASH_RAID1 or "/ra" end
+    if IsInGroup and IsInGroup() then return "PARTY", SLASH_PARTY1 or "/p" end
+    return nil
+end
+
+-- True while the game stops addons from sending chat (some battleground and
+-- combat states on WoW Forever).
+function BT.ChatLocked()
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
+        local ok, v = pcall(C_ChatInfo.InChatMessagingLockdown)
+        if ok and QM.Yes(v) then return true end
+    end
+    local R = C_RestrictedActions
+    local kind = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
+    if R and R.IsAddOnRestrictionActive and kind then
+        local ok, v = pcall(R.IsAddOnRestrictionActive, kind)
+        if ok and QM.Yes(v) then return true end
+    end
+    return false
+end
+
+-- Put the callout in the chat box, ready to send with Enter. Typing into your
+-- own chat box is always allowed, so this works when the game blocks the send.
+function BT.OfferInChatBox(text, slash)
+    local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
+    if not open then QM:Print(text); return false end
+    open((slash and (slash .. " ") or "") .. text)
+    if not BT.offerHinted then
+        BT.offerHinted = true
+        QM:Print("The game didn't let Que Me post this, so it's in your chat box: press Enter to send it.")
+    end
+    return true
+end
+
 -- Tell my team about a timer. Only ever from a click, which the game allows.
--- Battleground chat reaches the whole team; outside one, raid or party.
 local function announce(text)
     text = "Que Me: " .. text
+    local chat, slash = BT.CalloutChat()
+    if not chat then QM:Print(text); return "local" end
+    if BT.ChatLocked() then BT.OfferInChatBox(text, slash); return "box" end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    local inBG = IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
-    local chat = inBG and "INSTANCE_CHAT" or (IsInRaid and IsInRaid() and "RAID") or (IsInGroup and IsInGroup() and "PARTY")
-    if not chat then QM:Print(text); return end
-    if not pcall(send, text, chat) and chat == "INSTANCE_CHAT" then pcall(send, text, "RAID") end
+    BT.lastCallout = { text = text, slash = slash, t = now() }
+    local ok = pcall(send, text, chat)
+    if not ok and chat == "INSTANCE_CHAT" then ok = pcall(send, text, "RAID") end
+    if not ok then BT.lastCallout = nil; BT.OfferInChatBox(text, slash); return "box" end
+    return chat
 end
 BT.Announce = announce
 
@@ -526,7 +645,6 @@ local function makeRow(parent, i)
     r.time = r.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.time:SetPoint("RIGHT", -4, 0)
     r:RegisterForClicks("LeftButtonUp")
-    r:RegisterForDrag("LeftButton")
     r:SetScript("OnDragStart", function() if not QM.db.bgLocked then parent:StartMoving() end end)
     r:SetScript("OnDragStop", function() parent:StopMovingOrSizing(); savePos(parent, "bar") end)
     r:SetScript("OnClick", function(self)
@@ -538,7 +656,7 @@ local function makeRow(parent, i)
         if not self.say then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(self.text:GetText() or "")
-        GameTooltip:AddLine("Click to tell your team in battleground chat.", 1, 1, 1)
+        GameTooltip:AddLine("Click (or shift-click) to tell your team in battleground chat.", 1, 1, 1)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -661,6 +779,12 @@ function QM:RefreshBGBar(t)
             r.time:SetText(it.elapsed and fmt(it.elapsed) or "")
         end
         r.say, r.sample = it.say, it.sample
+        -- A drag swallows the click, so rows only drag while placing the bar.
+        local drag = BT.preview and not db.bgLocked
+        if r.dragOn ~= drag then
+            r.dragOn = drag
+            if drag then r:RegisterForDrag("LeftButton") else r:RegisterForDrag() end
+        end
         r:Show()
     end
     for i = #items + 1, #f.rows do f.rows[i]:Hide() end

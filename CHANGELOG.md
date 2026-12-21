@@ -1,5 +1,12 @@
 # Que Me
 
+## v0.7.3
+### Fixed
+- **Clicking or shift-clicking a base timer didn't post to chat.** If the game refused the post, Que Me dropped it without a word. Now, when the game blocks addon chat (it can during a battleground), the callout goes into your chat box already set to battleground chat, so pressing Enter sends it. Timer rows also no longer start a drag when the mouse moves a little during a click, which ate the click. Move the bar with Options, Move bars, or by its top edge.
+- **No base timers in Arathi Basin.** On WoW Forever, Arathi Basin draws its bases from named pictures instead of icon numbers, and Que Me only followed icon numbers. It now follows both, and falls back to Arathi Basin's own map when the game doesn't say which map you're on.
+- An error while reading bases or the score now shows in `/qm errors` instead of being skipped silently.
+- New `/qm bgdebug`: lists the base markers Que Me can see in the battleground you're in, for a bug report.
+
 ## v0.7.1
 ### Fixed
 - **"Interface action blocked" after a /reload while queuing.** Picking your queue group back up after a reload sent hidden text to the Que Me channel from a timer, which the game only allows from a click. It now waits for your next click.
