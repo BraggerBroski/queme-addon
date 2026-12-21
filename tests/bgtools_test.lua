@@ -361,4 +361,49 @@ env.C_ChatInfo.SendChatMessage = function(msg, chat) said = { msg, chat } end
 BT.Announce(BT.TimerText("Stables", "H", 42))
 assert(said[1] == "Que Me: Stables will be captured by Horde in 0:42" and said[2] == "INSTANCE_CHAT")
 
+
+
+-- The game refuses the send: the callout goes to the chat box instead.
+local opened
+env.ChatFrame_OpenChat = function(text) opened = text end
+env.SLASH_INSTANCE_CHAT1 = "/i"
+env.C_ChatInfo.SendChatMessage = function() error("blocked") end
+env.SendChatMessage = env.C_ChatInfo.SendChatMessage
+assert(BT.Announce("Farm will be captured in 0:10") == "box")
+assert(opened == "/i Que Me: Farm will be captured in 0:10", tostring(opened))
+-- Chat lockdown: never tries to send, goes straight to the chat box.
+said, opened = nil, nil
+env.C_ChatInfo.SendChatMessage = function(msg, chat) said = { msg, chat } end
+env.C_ChatInfo.InChatMessagingLockdown = function() return true end
+assert(BT.Announce("Mine will be captured in 0:20") == "box" and said == nil and opened:find("^/i "))
+env.C_ChatInfo.InChatMessagingLockdown = function() return false end
+assert(BT.Announce("Mine will be captured in 0:20") == "INSTANCE_CHAT" and said[2] == "INSTANCE_CHAT")
+-- Not in a group: only you see it.
+env.IsInGroup = function() return false end
+assert(BT.Announce("x") == "local")
+
+-- Base pictures: an icon number, or an atlas name when there is no number.
+assert(BT.Picture({ textureIndex = 12 }) == 12)
+assert(BT.Picture({ textureIndex = 0, atlasName = "ab-mine-contested-a" }) == "ab-mine-contested-a")
+assert(BT.Picture({ atlasName = "node", uiTextureKit = "kit" }) == "kit-node")
+assert(BT.Picture({}) == nil)
+
+-- Arathi Basin drawn from atlases: the scan follows the picture and starts a timer.
+BT:Reset("AB")
+local pics = { [7] = "ab-stables-neutral" }
+env.C_Map = env.C_Map or {}
+env.C_Map.GetBestMapForUnit = function() return nil end      -- game doesn't say: use AB's map
+env.C_AreaPoiInfo = {
+    GetAreaPOIForMap = function(map) return map == 1461 and { 7 } or {} end,
+    GetAreaPOIInfo = function(map, id) return { name = "Stables", textureIndex = 0, atlasName = pics[id] } end,
+    GetAreaPOISecondsLeft = function() return 0 end,
+}
+BT:ScanNodes(1000)
+assert(BT.nodes[7] and BT.nodes[7].tex == "ab-stables-neutral", "seen via the AB map")
+pics[7] = "ab-stables-contested-h"
+BT:OnSystemMessage("The Horde has assaulted the Stables!", "H", 1010)
+BT:ScanNodes(1010.2)
+local at = BT:ActiveTimers(1020)
+assert(#at == 1 and at[1].side == "H" and math.abs(at[1].left - 50.2) < 0.01, "AB timer running")
+
 print("BG TOOLS TESTS PASSED")

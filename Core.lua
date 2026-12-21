@@ -797,6 +797,8 @@ SlashCmdList.QUEME = function(msg)
         QM:ShowProfile(name)
     elseif msg == "guild" then
         QM:TellGuild()
+    elseif msg == "bgdebug" then
+        if QM.BT then QM.BT:DebugNodes() end
     elseif msg == "errors" or msg == "error" then
         QM:PrintErrors()
     elseif msg == "welcome" or msg == "help" then
