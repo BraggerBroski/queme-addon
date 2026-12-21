@@ -1,0 +1,179 @@
+-- Battleground tools: score reading, win prediction, base timers, flags, enemy
+-- roster and the settings preset.
+package.path = (arg[0]:match("^(.*)/") or ".") .. "/?.lua;" .. package.path
+local H = require("harness")
+local A = H.newClient("Ann", "Realm", 60, "PRIEST", { surname = "Lee", style = "fullname" })
+local QM, BT = A.QM, A.QM.BT
+H.advance(5)
+
+-- Score text in different languages and layouts.
+local p = BT.ParseScore("Bases: 3  Resources: 1200/2000")
+assert(p.score == 1200 and p.max == 2000 and p.bases == 3, "english")
+p = BT.ParseScore("|cffffffffStützpunkte: 2  Ressourcen: 1.350/2.000|r")
+assert(p.score == 1350 and p.max == 2000 and p.bases == 2, "german separators")
+p = BT.ParseScore("Базы: 4 Ресурсы: 80 / 2000")
+assert(p.score == 80 and p.bases == 4, "russian")
+p = BT.ParseScore("2/3")
+assert(p.score == 2 and p.max == 3 and p.bases == nil, "wsg")
+assert(BT.ParseScore("Reinforcements: 400") == nil, "no pair")
+
+local sides = BT.AssignSides({ { order = 2, tip = "Horde", score = 5 }, { order = 1, tip = "x", score = 7 } })
+assert(sides.A.score == 7 and sides.H.score == 5, "order fallback")
+A.env.FACTION_HORDE, A.env.FACTION_ALLIANCE = "Horde", "Alliance"
+sides = BT.AssignSides({ { order = 1, tip = "Horde resources", score = 5 }, { order = 2, tip = "Alliance", score = 7 } })
+assert(sides.A.score == 7 and sides.H.score == 5, "by faction name")
+
+-- Prediction: AB rates, 3 bases vs 2.
+BT:Reset("AB")
+local r3, r2 = BT:RateFor("AB", 3), BT:RateFor("AB", 2)
+local pr = BT.Predict(1000, r3, 1200, r2, 2000)
+assert(pr.winner == "A", "3 bases beat 2 from 200 behind")
+assert(math.abs(pr.t - 600) < 1, "600s for 1000 at 10/6s: " .. pr.t)
+assert(pr.a == 2000 and pr.h == 1866, "final " .. pr.h)
+assert(BT:BasesToWin("AB", 1000, 1200, 2000) == 3, "need 3")
+assert(BT:BasesToWin("AB", 100, 1900, 2000) == 5 or BT:BasesToWin("AB", 100, 1900, 2000) == nil, "far behind")
+assert(BT.Predict(0, 0, 0, 0, 2000) == nil, "nobody scoring")
+
+-- Measured rates on an unknown battleground are learned per base count.
+BT:Reset("DI")
+local t = 1000
+for i = 0, 4 do BT:Observe("A", { score = i * 10, bases = 2, max = 2000 }, t + i * 5, "DI") end
+assert(math.abs(BT.sides.A.rate - 2) < 0.01, "measured 2/s")
+assert(math.abs(BT:RateFor("DI", 2) - 2) < 0.01, "learned 2/s")
+BT:Observe("A", { score = 60, bases = 3, max = 2000 }, t + 26, "DI")
+assert(BT.sides.A.rate == nil, "base change drops the measured rate")
+
+-- Base timers.
+BT:Reset("AB")
+local function change(id, tex, at, side) return BT:NodeChange(id, "Stables", tex, at, side) end
+assert(change(1, 10, 0) == "seen")
+assert(change(1, 11, 100, "H") == "assaulted")
+local tm = BT:ActiveTimers(130)
+assert(#tm == 1 and tm[1].side == "H" and math.abs(tm[1].left - 30) < 0.01, "30s left")
+assert(change(1, 10, 140, "A") == "defended", "back to old picture")
+assert(#BT:ActiveTimers(141) == 0)
+assert(change(1, 11, 200, "H") == "assaulted")
+local what, by = change(1, 12, 260)
+assert(what == "captured" and by == "H", "captured on time")
+-- Assault and counter-assault.
+assert(change(1, 13, 300, "A") == "assaulted")
+assert(change(1, 14, 320, "H") == "assaulted", "horde takes it back to contested")
+assert(BT:ActiveTimers(321)[1].side == "H" and math.abs(BT:ActiveTimers(321)[1].left - 59) < 0.01, "restarted")
+-- A picture known as "held" never starts a timer.
+assert(change(2, 50, 400) == "seen")
+assert(change(2, 12, 410) == "taken", "learned held picture")
+-- Missed flips expire.
+assert(change(3, 1, 0) == "seen" and change(3, 2, 500, "A") == "assaulted")
+local found
+for _, x in ipairs(BT:ActiveTimers(555)) do if x.id == 3 then found = x end end
+assert(found and math.abs(found.left - 5) < 0.01, "5s left")
+BT:ActiveTimers(575)   -- 75s on a 60s timer: dropped
+for _, x in ipairs(BT:ActiveTimers(576)) do assert(x.id ~= 3, "stale timer dropped") end
+
+-- Darkspear Islands learns its capture time from a capture by the same side.
+BT:Reset("DI")
+change(5, 1, 0); change(5, 2, 10, "A")
+assert(change(5, 3, 55, "A") == "captured")
+assert(BT:CaptureTime("DI") == 45, "learned 45s")
+assert(BT:CaptureTime("AB") == 60, "AB stays fixed")
+
+-- Which side caused a change: a message naming the base.
+BT:Reset("AB")
+BT:OnSystemMessage("The Horde has assaulted the Stables!", "H", 10)
+assert(BT:SideFor("Stables", 10.5) == "H")
+assert(BT:SideFor("Farm", 10.5) == "H", "any side message a moment ago")
+assert(BT:SideFor("Farm", 12) == nil, "too old for an unnamed base")
+
+-- Enemy roster from the scoreboard (Forever names).
+local rows = {
+    { n = "Ann Lee", c = "PRIEST", f = 1, dmg = 1000, heal = 90000 },
+    { n = "Bo Rook", c = "WARRIOR", f = 1, dmg = 50000, heal = 0 },
+    { n = "Kael Morrow", c = "MAGE", f = 0, dmg = 80000, heal = 0 },
+    { n = "Lira Moss", c = "DRUID", f = 0, dmg = 2000, heal = 60000 },
+    { n = "Annika Vale", c = "ROGUE", f = 0, dmg = 30000, heal = 0 },
+}
+local changed, list = QM:ReadBGRoster(rows, "A")
+assert(changed and #list == 3, "three enemies")
+assert(list[1].class == "DRUID" and list[1].healer, "sorted by class, healer marked")
+assert(QM.BGRosterByKey.ann.name == "Ann Lee")
+-- Names in messages: whole names only, longest wins.
+assert(QM:BGPlayerIn("The Horde flag was picked up by Annika Vale!").key == "annika")
+assert(QM:BGPlayerIn("The Alliance flag was picked up by Ann!").key == "ann")
+assert(QM:BGPlayerIn("Kael has the flag") .key == "kael")
+assert(QM:BGPlayerIn("Nobody here") == nil)
+
+-- Warsong Gulch flags.
+BT:Reset("WSG")
+local kael, bo, ann = QM.BGRosterByKey.kael, QM.BGRosterByKey.bo, QM.BGRosterByKey.ann
+BT:FlagEvent(kael, 0)                        -- Kael (Horde) picks up the Alliance flag
+assert(BT.carriers.kael and BT.flags.A.state == "carried")
+BT:FlagEvent(kael, 20)                       -- drops it
+assert(not BT.carriers.kael and BT.flags.A.state == "dropped")
+BT:FlagEvent(bo, 22)                         -- Bo returns the Alliance flag
+assert(not BT.carriers.bo and BT.flags.A.state == "base", "return isn't a pickup")
+BT:FlagEvent(ann, 30)                        -- Ann picks up the Horde flag
+assert(BT.carriers.ann and BT.carriers.ann.side == "A")
+BT:FlagEvent(kael, 31)                       -- Kael picks up the Alliance flag again
+assert(BT.carriers.kael and BT.carriers.ann, "both carried")
+BT:ResetFlags()                              -- a capture
+assert(next(BT.carriers) == nil)
+
+-- Seeing enemies and who targets them (I'm raid1: my target counts once).
+local env = A.env
+local units = {
+    target = { name = "Kael", hp = 50, max = 100, enemy = true },
+    raid2target = { name = "Kael", hp = 50, max = 100, enemy = true },
+    raid3target = { name = "Lira", hp = 20, max = 100, enemy = true, onMe = true },
+    nameplate1 = { name = "Annika", hp = 0, max = 100, enemy = true, dead = true },
+}
+env.IsInRaid = function() return true end
+env.GetNumGroupMembers = function() return 3 end
+env.UnitExists = function(u) return units[u] ~= nil end
+env.UnitIsPlayer = function(u) return units[u] ~= nil end
+env.UnitIsEnemy = function(_, u) return units[u] and units[u].enemy end
+env.UnitName = function(u) if u == "player" then return "Ann" end return units[u] and units[u].name end
+env.UnitHealth = function(u) return units[u].hp end
+env.UnitHealthMax = function(u) return units[u].max end
+env.UnitIsDeadOrGhost = function(u) return units[u] and units[u].dead end
+env.UnitIsUnit = function(a, b) return (a == "raid3targettarget" or a == "raid1") and b == "player" end
+local counts = QM:ScanEnemies(100)
+assert(counts.kael == 2, "two targeting Kael: " .. tostring(counts.kael))
+assert(counts.lira == 1 and counts.annika == nil)
+env.UnitIsUnit = function() return false end
+env.UnitExists = function() return false end
+
+-- Frames build and paint without errors.
+BT.bg = "AB"
+QM:LayoutEnemies(list)
+QM:PaintEnemies(100, counts)
+QM:ToggleBGPreview(true)
+QM:RefreshBGBar(100)
+QM:ToggleBGPreview(false)
+BT.nodes[9] = { name = "Farm", tex = 1, start = 90, dur = 60, side = "A" }
+QM:RefreshBGBar(100)
+assert(QM.bgBar, "bar built")
+
+-- Battleground settings: apply, remember, restore; nothing in combat.
+local cvars = { nameplateMaxDistance = "20", nameplateShowEnemies = "0", ShowClassColorInNameplate = "1", cameraDistanceMaxZoomFactor = "1.9" }
+env.C_CVar = {
+    GetCVar = function(n) return cvars[n] end,
+    SetCVar = function(n, v) cvars[n] = tostring(v); return true end,
+}
+assert(#QM:AvailableBGCVars() == 4, "only cvars the client has")
+local combat = true
+env.InCombatLockdown = function() return combat end
+assert(QM:ApplyBGSetup(true) == 0 and cvars.nameplateMaxDistance == "20", "waits for combat to end")
+combat = false
+cvars.cameraDistanceMaxZoomFactor = "3"
+QM:BGSetupDB().picks.cameraDistanceMaxZoomFactor = true
+assert(QM:ApplyBGSetup(true) == 2, "two changed, zoom never lowered")
+assert(cvars.cameraDistanceMaxZoomFactor == "3")
+assert(cvars.nameplateMaxDistance == "41" and cvars.nameplateShowEnemies == "1")
+assert(QM:BGSetupApplied())
+QM:ApplyBGSetup(true)                        -- again: keeps the first saved values
+QM:RestoreBGSetup(true)
+assert(cvars.nameplateMaxDistance == "20" and cvars.nameplateShowEnemies == "0" and cvars.ShowClassColorInNameplate == "1")
+assert(cvars.cameraDistanceMaxZoomFactor == "3")
+assert(not QM:BGSetupApplied())
+
+print("BG TOOLS TESTS PASSED")

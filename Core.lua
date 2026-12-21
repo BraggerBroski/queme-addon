@@ -44,6 +44,17 @@ local defaults = {
     minWitnesses = 2,           -- Que Me players who must report the same scoreboard
     minRatioGames = 5,          -- games needed to rank on Win ratio
     board = { stat = "dmg", role = "ALL", class = "ALL", bg = "ALL", bracket = "MINE" },
+    -- Battleground tools
+    bgTimers = true,            -- base capture countdowns and flag carriers
+    bgPredict = true,           -- who wins, when, and bases needed
+    bgQueuePop = true,          -- time left to enter a popped queue
+    bgEnemies = true,           -- enemy frames
+    enemyTargets = true,        -- how many of my team target each enemy
+    enemyHealers = true,        -- healer marks
+    enemyPerCol = 15,
+    bgLocked = false,
+    bgPos = {},
+    bgSetup = { auto = false },
 }
 
 local band, bor = bit.band, bit.bor
@@ -498,6 +509,14 @@ SlashCmdList.QUEME = function(msg)
         QM:ShowUI("history")
     elseif msg == "group" then
         QM:ShowUI("group")
+    elseif msg == "bg" or msg == "tools" then
+        QM:ShowUI("bgtools")
+    elseif msg == "bgtest" or msg == "move" then
+        QM:ToggleBGPreview()
+    elseif msg == "bgsetup" then
+        QM:ApplyBGSetup()
+    elseif msg == "bgrestore" then
+        QM:RestoreBGSetup()
     elseif msg == "rate" then
         QM:ShowRatePrompt()
     elseif msg == "board" or msg == "leaderboard" then

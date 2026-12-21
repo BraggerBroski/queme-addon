@@ -217,6 +217,8 @@ local function readRow(i)
     end
 end
 
+function QM:ReadScoreRow(i) return readRow(i) end
+
 function QM:CaptureScoreboard()
     if self.capturedThisBG then return end
     local winner = GetBattlefieldWinner and GetBattlefieldWinner()
