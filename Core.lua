@@ -111,14 +111,19 @@ end
 -- First name and surname of a unit on Forever. The game hands the surname back
 -- in different places depending on the call, so look at all of them.
 local function surnameParts(unit)
-    local full = GetUnitName and GetUnitName(unit, false)
-    if full and full:find(" ", 1, true) then
+    local P = QM.Plain
+    unit = P(unit)
+    if not unit then return nil end
+    local full = GetUnitName and P(GetUnitName(unit, false))
+    if type(full) == "string" and full:find(" ", 1, true) then
         return full:match("^(%S+)%s+(.+)$")
     end
     local first, second = UnitName(unit)
+    first, second = P(first), P(second)
     if second and second ~= "" then return first, second end
     if UnitFullName then
         local f2, s2 = UnitFullName(unit)
+        f2, s2 = P(f2), P(s2)
         if s2 and s2 ~= "" and squash(s2) ~= squash(realmName()) then return f2 or first, s2 end
     end
     return first, nil
@@ -145,7 +150,10 @@ function QM:UnitFullName(unit)
         if not first or first == "" then return nil end
         return surname and (first .. " " .. surname) or first
     end
+    unit = self.Plain(unit)
+    if not unit then return nil end
     local n, realm = UnitName(unit)
+    n, realm = self.Plain(n), self.Plain(realm)
     if not n or n == "" then return nil end
     if realm and realm ~= "" then return n .. "-" .. realm end
     return self:FullName(n)

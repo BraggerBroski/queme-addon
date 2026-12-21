@@ -1,5 +1,11 @@
 # Que Me
 
+## v0.5.4
+### Fixed
+- **Tooltip error: "bad argument #1 to 'UnitIsPlayer' … Secret values".** The game can hide which unit a tooltip is showing. Que Me's tooltip line now skips those. The right-click menu, gear inspect and player names got the same check.
+- **"Sync.lua:129: attempt to call a nil value".** Sending a whole scoreboard to other Que Me players (after a match, and when catching up on matches you missed) used a helper that was removed in v0.3.5, so it had failed since then. It works again, so leaderboards fill in faster.
+- **Scoreboard numbers the game still hides at the end of a match** are no longer recorded wrong. Que Me waits for them, and after 30 seconds records what it can read.
+
 ## v0.5.3
 ### Fixed
 - **Enemy frames didn't show, with a "secret number value" error.** During a match the game now hides some numbers from addons, like scoreboard damage and healing, and sometimes enemy health and names. Que Me tried to compare them, which stopped the enemy frames before they were drawn. BG Tools now skips anything the game hides: enemy frames show, health bars still fill when the game lets them (without the % text), and healers are marked from any time their healing could be read. Base timers, the win prediction and flag carriers got the same protection.

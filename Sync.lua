@@ -65,6 +65,15 @@ local function unpackName(name, sender)
     return realm and (name .. "-" .. realm) or QM:FullName(name)
 end
 
+-- My realm, as names in shared scoreboards are packed against it ("" on Forever,
+-- which has no realms).
+local function myRealm()
+    if QM:Surnames() then return "" end
+    local r = GetNormalizedRealmName and GetNormalizedRealmName()
+    if (not r or r == "") and GetRealmName then r = GetRealmName() end
+    return r or ""
+end
+
 local function encodeRow(r, senderRealm)
     return table.concat({ packName(r.n, senderRealm), QM.CLASS_INDEX[r.c or ""] or 0, r.f or 0,
         b36(r.kb), b36(r.hk), b36(r.d), b36(r.dmg), b36(r.heal) }, ",")
@@ -126,7 +135,7 @@ end
 function QM:SendMatch(fp, target, header)
     local m = self.S.matches[fp]
     if not m or not m.complete then return end
-    local _, myRealm = self:PlayerName()
+    local myRealm = myRealm()
     self:StatsSend(enc(header or "M", fp, m.bg, m.win, b36(m.t), m.br or 0, #m.rows), target)
     local chunk, start = {}, 1
     local len = 0
@@ -144,7 +153,7 @@ function QM:SendMatch(fp, target, header)
 end
 
 local function sendNameList(kind, fp, names, target)
-    local _, myRealm = QM:PlayerName()
+    local myRealm = myRealm()
     local chunk, len = {}, 0
     for _, n in ipairs(names) do
         local s = packName(n, myRealm)

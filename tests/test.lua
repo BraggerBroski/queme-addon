@@ -31,6 +31,9 @@ local mA = A.QM.S.matches[fpA]
 print("A witnesses", A.QM:WitnessCount(mA), "ok", mA.ok)
 assert(mA.ok, "A not verified")
 assert(B.QM.S.matches[fpA].ok, "B not verified")
+-- Sending the whole scoreboard works (it used a helper removed in 0.3.5).
+local okSend, errSend = pcall(A.QM.SendMatch, A.QM, fpA, nil, "M")
+assert(okSend, "SendMatch: " .. tostring(errSend))
 
 -- Achievements from Alice's own scoreboard: 900k healing, 124k damage, a win.
 local ach = A.QM.S.ach

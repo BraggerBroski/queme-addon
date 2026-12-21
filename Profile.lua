@@ -572,7 +572,8 @@ end
 local function addTooltipLine(tooltip)
     if not QM.S or not tooltip or not tooltip.GetUnit then return end
     local _, unit = tooltip:GetUnit()
-    if not unit or not UnitIsPlayer(unit) then return end
+    unit = QM.Plain(unit)           -- the game can hide which unit it is
+    if not unit or not QM.Plain(UnitIsPlayer(unit)) then return end
     local name = unitFullName(unit)
     if not name then return end
     local p = QM.S.profiles[name]
@@ -603,10 +604,11 @@ local MENU_TAGS = { "MENU_UNIT_PLAYER", "MENU_UNIT_PARTY", "MENU_UNIT_RAID_PLAYE
 
 local function menuName(contextData)
     if not contextData then return nil end
-    if contextData.unit and UnitIsPlayer(contextData.unit) then return unitFullName(contextData.unit) end
-    local n = contextData.name
-    if not n then return nil end
-    local second = contextData.server
+    local unit = QM.Plain(contextData.unit)
+    if unit and QM.Plain(UnitIsPlayer(unit)) then return unitFullName(unit) end
+    local n = QM.Plain(contextData.name)
+    if type(n) ~= "string" then return nil end
+    local second = QM.Plain(contextData.server)
     if second and second ~= "" and not n:find("[%- ]") then
         -- On Forever the second part is the surname, elsewhere the realm.
         n = QM:Surnames() and (n .. " " .. second) or (n .. "-" .. second)

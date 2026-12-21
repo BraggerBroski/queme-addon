@@ -232,6 +232,8 @@ do
   env.UnitName = function(u) if u == "player" then return "Ann" end return secret() end
   assert(pcall(QM.ScanEnemies, QM, 201))
   assert(BT.ParseScore(secret()) == nil, "hidden score text")
+  -- A hidden unit (as a tooltip can report) has no name, and no error.
+  assert(QM:UnitFullName(secret()) == nil, "hidden unit")
   env.UnitExists = function() return false end
   env.issecretvalue = nil
 end
