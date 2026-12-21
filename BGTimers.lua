@@ -48,6 +48,7 @@ BT.Learned = learn
 -- Read "Bases: 3  Resources: 1200/2000" (in any language) into numbers. The
 -- "a/b" pair is the score; any other number is the bases held.
 function BT.ParseScore(text)
+    text = QM.Plain(text)
     if type(text) ~= "string" then return nil end
     local t = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")
     t = t:gsub("(%d)[,%.' \194\160](%d%d%d)%f[%D]", "%1%2")    -- thousands separators
@@ -71,18 +72,20 @@ function BT:ReadScores()
     local found = {}
     for i, w in ipairs(list) do
         local info = W.GetIconAndTextWidgetVisualizationInfo and W.GetIconAndTextWidgetVisualizationInfo(w.widgetID)
-        if info and info.shownState ~= 0 and info.text then
+        if info and QM.Plain(info.shownState) ~= 0 then
             local p = BT.ParseScore(info.text)
             if p then
                 p.order = info.orderIndex or info.layoutIndex or i
-                p.tip = (info.tooltip or "") .. " " .. info.text
+                p.tip = (QM.Plain(info.tooltip) or "") .. " " .. QM.Plain(info.text)
                 found[#found + 1] = p
             end
         end
         local bar = W.GetDoubleStatusBarWidgetVisualizationInfo and W.GetDoubleStatusBarWidgetVisualizationInfo(w.widgetID)
-        if bar and bar.shownState ~= 0 and bar.leftBarMax and bar.leftBarMax > 0 then
-            return { A = { score = bar.leftBarValue or 0, max = bar.leftBarMax },
-                     H = { score = bar.rightBarValue or 0, max = bar.rightBarMax or bar.leftBarMax } }
+        local lv, lm, rv, rm = QM.Plain(bar and bar.leftBarValue), QM.Plain(bar and bar.leftBarMax),
+            QM.Plain(bar and bar.rightBarValue), QM.Plain(bar and bar.rightBarMax)
+        if bar and bar.shownState ~= 0 and type(lm) == "number" and lm > 0 then
+            return { A = { score = tonumber(lv) or 0, max = lm },
+                     H = { score = tonumber(rv) or 0, max = tonumber(rm) or lm } }
         end
     end
     return BT.AssignSides(found)
@@ -300,9 +303,9 @@ function BT:ScanNodes(t)
     local changed
     for _, id in ipairs(ids) do
         local info = C_AreaPoiInfo.GetAreaPOIInfo(map, id)
-        if info and info.textureIndex then
-            local left = C_AreaPoiInfo.GetAreaPOISecondsLeft and C_AreaPoiInfo.GetAreaPOISecondsLeft(id)
-            local name = info.name
+        if info and type(QM.Plain(info.textureIndex)) == "number" then
+            local left = C_AreaPoiInfo.GetAreaPOISecondsLeft and QM.Plain(C_AreaPoiInfo.GetAreaPOISecondsLeft(id))
+            local name = QM.Plain(info.name)
             local what = self:NodeChange(id, name, info.textureIndex, t, self:SideFor(name, t), left)
             if what then changed = true end
         end
@@ -365,6 +368,8 @@ function BT:FlagEvent(p, t)
 end
 
 function BT:OnSystemMessage(msg, side, t)
+    msg = QM.Plain(msg)
+    if type(msg) ~= "string" then return end
     self.recent[#self.recent + 1] = { msg = msg or "", side = side, t = t }
     while #self.recent > 20 do table.remove(self.recent, 1) end
     if (self.bg ~= "WSG" and self.bg ~= "DI") or not QM.BGPlayerIn then return end
@@ -396,7 +401,7 @@ function BT:PoppedQueues()
     for i = 1, maxId do
         local status, mapName = GetBattlefieldStatus(i)
         if status == "confirm" then
-            local left = GetBattlefieldPortExpiration and GetBattlefieldPortExpiration(i)
+            local left = GetBattlefieldPortExpiration and tonumber(QM.Plain(GetBattlefieldPortExpiration(i)))
             if left and left > 1000 then left = left / 1000 end   -- some clients give milliseconds
             BT.popMax[i] = math.max(BT.popMax[i] or 0, left or 0)
             out[#out + 1] = { name = mapName or "Battleground", left = left or 0, dur = BT.popMax[i] }
@@ -413,8 +418,9 @@ function BT:Tick()
     local bg = QM.CurrentBGKey and QM:CurrentBGKey()
     if bg ~= self.bg then self:Reset(bg) end
     if bg then
-        if QM.db.bgTimers then self:ScanNodes(t) end
-        if QM.db.bgPredict or bg == "WSG" then self:UpdateScores(t) end
+        -- A value the game hides must not stop the timers or the bar.
+        if QM.db.bgTimers then pcall(self.ScanNodes, self, t) end
+        if QM.db.bgPredict or bg == "WSG" then pcall(self.UpdateScores, self, t) end
         for side, f in pairs(self.flags) do
             if f.state == "dropped" and t - (f.t or 0) > BT.FLAG_DROP_RETURN then self.flags[side] = { state = "base" } end
         end

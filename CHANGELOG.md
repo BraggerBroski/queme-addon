@@ -1,5 +1,9 @@
 # Que Me
 
+## v0.5.3
+### Fixed
+- **Enemy frames didn't show, with a "secret number value" error.** During a match the game now hides some numbers from addons, like scoreboard damage and healing, and sometimes enemy health and names. Que Me tried to compare them, which stopped the enemy frames before they were drawn. BG Tools now skips anything the game hides: enemy frames show, health bars still fill when the game lets them (without the % text), and healers are marked from any time their healing could be read. Base timers, the win prediction and flag carriers got the same protection.
+
 ## v0.5.2
 ### New
 - **See the class of Group Finder players.** Players and groups found in the Group Finder now show a class icon and class-colored name, plus their level and role (Heal or DPS) when the Group Finder gives them, instead of "?". Players and queuers who use Que Me show their class icon too.
