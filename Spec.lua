@@ -88,5 +88,5 @@ end
 f:SetScript("OnEvent", function()
     if QM.specPending then return end
     QM.specPending = true
-    C_Timer.After(1, function() QM.specPending = false; QM:UpdateRoleFromSpec() end)
+    QM.After(1, "spec", function() QM.specPending = false; QM:UpdateRoleFromSpec() end)
 end)

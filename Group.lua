@@ -18,12 +18,12 @@ local function groupUnits()
     if IsInRaid and IsInRaid() then
         for i = 1, n do
             local u = "raid" .. i
-            if UnitExists(u) and not UnitIsUnit(u, "player") then units[#units + 1] = u end
+            if QM.Yes(UnitExists(u)) and not QM.Yes(UnitIsUnit(u, "player")) then units[#units + 1] = u end
         end
     else
         for i = 1, math.max(0, n - 1) do
             local u = "party" .. i
-            if UnitExists(u) then units[#units + 1] = u end
+            if QM.Yes(UnitExists(u)) then units[#units + 1] = u end
         end
     end
     return units
@@ -31,8 +31,8 @@ end
 
 local function unitInGroup(name)
     local short = QM:Short(name)
-    if UnitInParty and UnitInParty(short) then return true end
-    if UnitInRaid and UnitInRaid(short) then return true end
+    if UnitInParty and QM.Yes(UnitInParty(short)) then return true end
+    if UnitInRaid and QM.Yes(UnitInRaid(short)) then return true end
     return false
 end
 
@@ -63,12 +63,13 @@ function QM:UpdateGroup()
         local name = self:UnitFullName(u)
         if name and name ~= "" and name ~= UNKNOWNOBJECT and not self:IsMe(name) then
             local _, class = UnitClass(u)
+            class = QM.Plain(class)
             local old = g and g.members[name] or {}
             if g and g.members[name] then kept = true end
             local pl = self.players and self.players[name]
-            members[name] = { class = class or old.class, level = UnitLevel(u) or old.level,
+            members[name] = { class = class or old.class, level = QM.Plain(UnitLevel(u)) or old.level,
                 role = (pl and pl.role) or old.role, joined = old.joined or now }
-            if UnitIsGroupLeader and UnitIsGroupLeader(u) then leader = name end
+            if UnitIsGroupLeader and QM.Yes(UnitIsGroupLeader(u)) then leader = name end
             self.S.groupedWith[name] = now
         end
     end
@@ -185,7 +186,7 @@ for _, e in ipairs({ "GROUP_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD", "UPDATE_BAT
     events:RegisterEvent(e)
 end
 pcall(events.RegisterEvent, events, "PVP_MATCH_COMPLETE")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", QM.Safe("group", function(_, event)
     if not QM.S then return end
     if event == "GROUP_ROSTER_UPDATE" then
         QM:UpdateGroup()
@@ -203,10 +204,10 @@ events:SetScript("OnEvent", function(_, event)
             C_Timer.After(5, function() QM:UpdateGroup(); QM:Changed() end)
         end
     else
-        if inPvP() and GetBattlefieldWinner and GetBattlefieldWinner() ~= nil then QM:GroupBGEnded() end
+        if inPvP() and GetBattlefieldWinner and QM.Plain(GetBattlefieldWinner()) ~= nil then QM:GroupBGEnded() end
         if event == "UPDATE_BATTLEFIELD_STATUS" and QM.ui and QM.ui.tab == "group" then QM:Changed() end
     end
-end)
+end))
 
 function QM:InitGroup()
     self.S.groupedWith = self.S.groupedWith or {}
@@ -233,12 +234,13 @@ function QM:QueueStatusText()
     local maxId = (GetMaxBattlefieldID and GetMaxBattlefieldID()) or (MAX_BATTLEFIELD_QUEUES or 3)
     for i = 1, maxId do
         local status, mapName = GetBattlefieldStatus(i)
+        status, mapName = QM.Plain(status), QM.Plain(mapName)
         if status == "active" then
             return "|cff33ff99In " .. (mapName or "a battleground") .. "|r"
         elseif status == "confirm" then
             return "|cffffd100Queue popped for " .. (mapName or "a battleground") .. "!|r"
         elseif status == "queued" then
-            local waited = GetBattlefieldTimeWaited and GetBattlefieldTimeWaited(i) or 0
+            local waited = GetBattlefieldTimeWaited and tonumber(QM.Plain(GetBattlefieldTimeWaited(i))) or 0
             local txt = "|cff33ccffQueued for " .. (mapName or "a battleground") .. "|r"
             if waited and waited > 0 then txt = txt .. string.format("  (%d:%02d)", math.floor(waited / 60000), math.floor(waited / 1000) % 60) end
             return txt

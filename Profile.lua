@@ -618,21 +618,21 @@ end
 
 function QM:InitProfileUI()
     if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip)
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, QM.Safe("tooltip", function(tooltip)
             if tooltip == GameTooltip then addTooltipLine(tooltip) end
-        end)
+        end))
     elseif GameTooltip:HasScript("OnTooltipSetUnit") then
-        GameTooltip:HookScript("OnTooltipSetUnit", addTooltipLine)
+        GameTooltip:HookScript("OnTooltipSetUnit", QM.Safe("tooltip", addTooltipLine))
     end
 
     if Menu and Menu.ModifyMenu then
         for _, tag in ipairs(MENU_TAGS) do
-            pcall(Menu.ModifyMenu, tag, function(_, rootDescription, contextData)
+            pcall(Menu.ModifyMenu, tag, QM.Safe("right-click menu", function(_, rootDescription, contextData)
                 local name = menuName(contextData)
                 if not name then return end
                 rootDescription:CreateDivider()
                 rootDescription:CreateButton("Que Me profile", function() QM:ShowProfile(name) end)
-            end)
+            end))
         end
         self.menuHooked = true
     end

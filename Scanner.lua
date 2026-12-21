@@ -398,7 +398,7 @@ function QM:InitScanner()
     pcall(f.RegisterEvent, f, "LFG_LIST_SEARCH_FAILED")
     pcall(f.RegisterEvent, f, "LFG_LIST_AVAILABILITY_UPDATE")
     pcall(f.RegisterEvent, f, "ADDON_ACTION_BLOCKED")
-    f:SetScript("OnEvent", function(_, event, ...)
+    f:SetScript("OnEvent", QM.Safe("chat and Group Finder", function(_, event, ...)
         if event == "LFG_LIST_AVAILABILITY_UPDATE" then
             QM.pvpCategory = nil
             QM:FindPvPCategory()
@@ -423,7 +423,7 @@ function QM:InitScanner()
                 -- Coalesce bursts of updates.
                 if not QM.lfgPending then
                     QM.lfgPending = true
-                    C_Timer.After(0.5, function()
+                    QM.After(0.5, "Group Finder", function()
                         local fresh = QM.lfgFresh
                         QM.lfgPending, QM.lfgFresh = false, false
                         QM:ReadGroupFinderResults(fresh)
@@ -433,9 +433,12 @@ function QM:InitScanner()
             return
         end
         local msg, sender, _, _, _, _, _, _, baseName, _, _, guid = ...
-        if event == "CHAT_MSG_CHANNEL" and baseName and baseName:lower() == QM.CHANNEL:lower() then return end
+        local P = QM.Plain
+        msg, sender, baseName, guid = P(msg), P(sender), P(baseName), P(guid)
+        if type(msg) ~= "string" or type(sender) ~= "string" then return end
+        if event == "CHAT_MSG_CHANNEL" and type(baseName) == "string" and baseName:lower() == QM.CHANNEL:lower() then return end
         QM:OnChat(msg, sender, baseName or event, guid)
-    end)
+    end))
     C_Timer.After(5, function()
         QM:ApplyAllLanguages()
         QM:FindPvPCategory()   -- asks the game for categories if it has none yet

@@ -142,7 +142,7 @@ end
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-ev:SetScript("OnEvent", function(_, event)
+ev:SetScript("OnEvent", QM.Safe("bg setup", function(_, event)
     if not QM.db then return end
     if event == "PLAYER_REGEN_ENABLED" then
         if QM.tabPending then QM:UpdateTabTargeting() end
@@ -163,4 +163,4 @@ ev:SetScript("OnEvent", function(_, event)
         QM.bgSetupAuto = nil
     end
     s.autoApplied = QM.bgSetupAuto
-end)
+end))

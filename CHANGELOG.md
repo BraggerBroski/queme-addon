@@ -1,5 +1,15 @@
 # Que Me
 
+## v0.7.0
+### New
+- **Welcome guide.** The first time Que Me loads, a one-page guide explains Be the Queuer and Find a Queuer, with buttons straight to either. Open it again from Options or with `/qm welcome`.
+- **Version check.** Que Me tells your group which version it runs when someone joins, and says it on the hidden channel when you log in. If a group member has a newer Que Me, you get one line in chat and the window shows "v0.7.x is out" next to your version. Outside your group it takes two different players with the newer version, so one person can't fake it. `/qm version` lists the versions Que Me has heard.
+- **More options:** turn the raid-warning alerts off (chat and sound still come), and turn off the automatic Group Finder search when you open Find a Queuer or Be the Queuer. The sound option now also covers the window flash.
+
+### Fixed
+- **Stability in battlegrounds and combat.** Every Que Me event handler, timer, tooltip line and right-click menu entry now runs behind an error guard. If the game hands Que Me something it can't read (a hidden "secret" value in a battleground, a unit that just left), that one update is skipped instead of breaking the rest of Que Me or popping an error every quarter second. Que Me says so once in chat, and `/qm errors` (or Options, Show errors) lists what happened for a bug report.
+- Chat and addon messages, group members, queue status and the battleground winner are checked for hidden values before Que Me reads them. Que Me's chat filters can no longer error inside the chat window.
+
 ## v0.6.1
 ### Fixed
 - **Group Finder players still needed the Group Finder window open.** WoW Forever allows an addon only one protected action per click, and Que Me's search tried a second form after the first was refused, so the real search was always blocked. Que Me now makes one search, in the form Forever accepts, before anything else in the click. It also asks the game for the Group Finder categories at login (the window normally does this), and remembers the battleground category between sessions.

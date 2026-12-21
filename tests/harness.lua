@@ -15,7 +15,7 @@ local function bxor(a, b) local r, bitv = 0, 1; while a > 0 or b > 0 do if a % 2
 local function newClient(name, realm, level, class, forever)
   local surname = forever and forever.surname
   local env = setmetatable({}, { __index = _G })
-  local c = { name = name, realm = realm, env = env, frames = {}, prints = {} }
+  local c = { name = name, realm = realm, env = env, frames = {}, prints = {}, allowedErrors = 0 }
   local function frameObj()
     local f = { events = {}, scripts = {} }
     local mt = { __index = function(t, k) if type(k) == "string" and #k > 2 and k:match("^%u%l") then return function() end end end }
@@ -139,6 +139,14 @@ local function advance(sec)
   end
   clock = target
   deliver()
+  -- Que Me catches errors in its handlers and keeps going; a test must not.
+  for _, c in ipairs(clients) do
+    local errs = c.QM and c.QM.errors
+    if errs and #errs > c.allowedErrors then
+      local e = errs[#errs]
+      error(c.name .. ": Que Me caught an error in " .. e.label .. ": " .. e.msg, 0)
+    end
+  end
 end
 
 return { newClient = newClient, advance = advance, clients = clients, now = function() return clock end, setClock = function(t) clock = t end }

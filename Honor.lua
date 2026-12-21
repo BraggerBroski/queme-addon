@@ -161,7 +161,7 @@ local ev = CreateFrame("Frame")
 for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CURRENCY_DISPLAY_UPDATE", "HONOR_CURRENCY_UPDATE", "PLAYER_PVP_KILLS_CHANGED", "BAG_UPDATE_DELAYED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", function(_, event)
+ev:SetScript("OnEvent", QM.Safe("honor", function(_, event)
     if not QM.db then return end
     if event == "PLAYER_ENTERING_WORLD" then
         QM:UpdateHonor()            -- honor before entering counts as before the battleground
@@ -170,4 +170,4 @@ ev:SetScript("OnEvent", function(_, event)
         QM:UpdateHonor()
     end
     if QM.ui and QM.ui.tab == "general" and QM.RefreshUI then QM:RefreshUI() end
-end)
+end))

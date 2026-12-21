@@ -400,6 +400,7 @@ function BT:PoppedQueues()
     local maxId = (GetMaxBattlefieldID and GetMaxBattlefieldID()) or (MAX_BATTLEFIELD_QUEUES or 3)
     for i = 1, maxId do
         local status, mapName = GetBattlefieldStatus(i)
+        status, mapName = QM.Plain(status), QM.Plain(mapName)
         if status == "confirm" then
             local left = GetBattlefieldPortExpiration and tonumber(QM.Plain(GetBattlefieldPortExpiration(i)))
             if left and left > 1000 then left = left / 1000 end   -- some clients give milliseconds
@@ -433,16 +434,16 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "AREA_POIS_UPDATED", "UPDATE_UI_WI
     "CHAT_MSG_BG_SYSTEM_ALLIANCE", "CHAT_MSG_BG_SYSTEM_HORDE", "CHAT_MSG_BG_SYSTEM_NEUTRAL", "UPDATE_BATTLEFIELD_STATUS" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", function(_, event, msg)
+ev:SetScript("OnEvent", QM.Safe("bg timers", function(_, event, msg)
     if not QM.db then return end
     if event == "CHAT_MSG_BG_SYSTEM_ALLIANCE" then BT:OnSystemMessage(msg, "A", now())
     elseif event == "CHAT_MSG_BG_SYSTEM_HORDE" then BT:OnSystemMessage(msg, "H", now())
     elseif event == "CHAT_MSG_BG_SYSTEM_NEUTRAL" then BT:OnSystemMessage(msg, nil, now()) end
     -- Let the map catch up with the message, then look.
-    if C_Timer then C_Timer.After(0.2, function() BT:Tick() end) end
-end)
+    if C_Timer then QM.After(0.2, "bg timers", function() BT:Tick() end) end
+end))
 if C_Timer and C_Timer.NewTicker then
-    C_Timer.NewTicker(1, function()
+    QM.Ticker(1, "bg timers", function()
         local _, instanceType = GetInstanceInfo()
         if instanceType == "pvp" or BT.bg or (QM.db and QM.db.bgQueuePop and #BT:PoppedQueues() > 0) or BT.shown or BT.preview then
             BT:Tick()

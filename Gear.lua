@@ -289,7 +289,7 @@ function QM:InitGear()
     f:RegisterEvent("PLAYER_ENTERING_WORLD")
     f:RegisterEvent("INSPECT_READY")
     f:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-    f:SetScript("OnEvent", function(_, event, arg1)
+    f:SetScript("OnEvent", QM.Safe("gear", function(_, event, arg1)
         if event == "PLAYER_EQUIPMENT_CHANGED" or event == "PLAYER_ENTERING_WORLD" then
             -- Swaps often come in bursts (sets, weapon swaps); read once they settle.
             if QM.gearReadPending then return end
@@ -299,14 +299,14 @@ function QM:InitGear()
             local p = QM.inspecting
             if p and (not p.guid or p.guid == arg1) then
                 -- Links can lag a moment behind the event.
-                C_Timer.After(0.5, finishInspect)
+                QM.After(0.5, "gear", finishInspect)
             end
         elseif event == "GET_ITEM_INFO_RECEIVED" then
             if QM.gearInfoPending then return end
             QM.gearInfoPending = true
             C_Timer.After(0.3, function() QM.gearInfoPending = nil; if QM.RefreshProfile then QM:RefreshProfile() end end)
         end
-    end)
+    end))
     self:CaptureMyGear()
     self:PruneGear()
 end

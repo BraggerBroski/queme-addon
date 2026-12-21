@@ -38,6 +38,8 @@ local defaults = {
     scanGroupFinder = true,
     allLanguages = true,
     sound = true,
+    raidWarnings = true,        -- show alerts as a raid warning in the middle of the screen
+    autoSearch = true,          -- search the Group Finder when opening Find a Queuer / Be the Queuer
     shareLine = true,           -- "Sent with Que Me" line on whispers to players without the addon
     minimap = { angle = 200, hide = false },
     hideProfile = false,
@@ -69,8 +71,92 @@ function QM.Plain(v)
     return v
 end
 
+-- Truthiness of a value the game may hide: hidden counts as false.
+function QM.Yes(v)
+    if issecretvalue and issecretvalue(v) then return false end
+    return v and true or false
+end
+
 local band, bor = bit.band, bit.bor
 QM.band, QM.bor = band, bor
+
+------------------------------------------------------------------------
+-- Error guard
+--
+-- Event handlers, timers and hooks run through QM.Safe, so one bad value from
+-- the game (a hidden "secret" number in a battleground, a unit that vanished)
+-- can't break the rest of Que Me or spam error popups every quarter second.
+-- Each distinct error is kept (with a count and stack) for /qm errors, and
+-- Que Me says so once in chat.
+------------------------------------------------------------------------
+QM.errors = {}
+local errorIndex = {}
+local MAX_ERRORS = 20
+
+local function recordError(label, err)
+    err = tostring(err)
+    local key = label .. "|" .. err
+    local e = errorIndex[key]
+    if e then e.count = e.count + 1; return end
+    if #QM.errors >= MAX_ERRORS then return end
+    e = { label = label, msg = err, count = 1, t = time and time() or 0,
+        stack = debugstack and debugstack(3, 8, 0) or "" }
+    errorIndex[key] = e
+    QM.errors[#QM.errors + 1] = e
+    if not QM.errorNoticeShown and DEFAULT_CHAT_FRAME then
+        QM.errorNoticeShown = true
+        DEFAULT_CHAT_FRAME:AddMessage("|cff33ccffQue Me:|r |cffff8040Something went wrong (" .. label ..
+            "). Que Me keeps working; type /qm errors to see the details for a bug report.|r")
+    end
+end
+QM.RecordError = recordError
+
+function QM.Safe(label, fn)
+    local function handler(err) recordError(label, err); return err end
+    return function(...)
+        local n, args = select("#", ...), { ... }
+        local ok, a, b, c, d = xpcall(function() return fn(unpack(args, 1, n)) end, handler)
+        if ok then return a, b, c, d end
+    end
+end
+
+-- C_Timer.After / NewTicker with the guard.
+function QM.After(delay, label, fn)
+    return C_Timer.After(delay, QM.Safe(label, fn))
+end
+function QM.Ticker(delay, label, fn)
+    return C_Timer.NewTicker(delay, QM.Safe(label, fn))
+end
+
+function QM:PrintErrors()
+    if #self.errors == 0 then self:Print("No errors this session.") return end
+    self:Print(#self.errors .. " error(s) this session (Que Me v" .. self.version .. "):")
+    for i, e in ipairs(self.errors) do
+        DEFAULT_CHAT_FRAME:AddMessage(string.format("|cffff8040%d. [%s] x%d|r %s", i, e.label, e.count, e.msg))
+        local first = e.stack and e.stack:match("^[^\n]+")
+        if first and first ~= "" then DEFAULT_CHAT_FRAME:AddMessage("   |cff888888" .. first .. "|r") end
+    end
+end
+
+------------------------------------------------------------------------
+-- Versions: "0.6.2", "v0.7.0-beta" -> comparable list; nil for dev builds.
+------------------------------------------------------------------------
+function QM.ParseVersion(v)
+    if type(v) ~= "string" then return nil end
+    local a, b, c = v:match("^v?(%d+)%.(%d+)%.?(%d*)")
+    if not a then return nil end
+    return { tonumber(a), tonumber(b), tonumber(c) or 0 }
+end
+
+-- 1 when a is newer than b, -1 when older, 0 when equal or either is unknown.
+function QM.CompareVersions(a, b)
+    local x, y = QM.ParseVersion(a), QM.ParseVersion(b)
+    if not x or not y then return 0 end
+    for i = 1, 3 do
+        if x[i] ~= y[i] then return x[i] > y[i] and 1 or -1 end
+    end
+    return 0
+end
 
 ------------------------------------------------------------------------
 -- Helpers
@@ -84,8 +170,9 @@ function QM:Notify(msg)
     self:Print(msg)
     if self.db and self.db.sound then
         pcall(PlaySound, SOUNDKIT and SOUNDKIT.READY_CHECK or 8960, "Master")
+        if FlashClientIcon then pcall(FlashClientIcon) end
     end
-    if FlashClientIcon then pcall(FlashClientIcon) end
+    if self.db and self.db.raidWarnings == false then return end
     if RaidNotice_AddMessage and RaidWarningFrame then
         pcall(RaidNotice_AddMessage, RaidWarningFrame, "Que Me: " .. msg, ChatTypeInfo["RAID_WARNING"])
     end
@@ -397,7 +484,7 @@ end
 -- at most once every AUTO_REFRESH seconds.
 QM.AUTO_REFRESH = 30
 function QM:AutoRefresh()
-    if not self.db then return end
+    if not self.db or not self.db.autoSearch then return end
     -- Only a search that went out counts: if the Group Finder wasn't ready
     -- (no battleground category yet), try again on the next click.
     if self.lastScan and time() - self.lastScan < self.AUTO_REFRESH then return end
@@ -485,14 +572,16 @@ end
 
 function events:PLAYER_ENTERING_WORLD()
     -- Join our private channel a little later so General/Trade keep their numbers.
-    C_Timer.After(10, function() QM:JoinNetwork() end)
+    QM.After(10, "join network", function() QM:JoinNetwork() end)
+    if QM.MaybeShowWelcome then QM.After(6, "welcome", function() QM:MaybeShowWelcome() end) end
+    if QM.SendVersion then QM.After(12, "version", function() QM:SendVersion() end) end
 end
 
 function events:GROUP_ROSTER_UPDATE()
     if QM.hosting then
         -- Players who made it into the group are no longer "waiting".
         for name, p in pairs(QM.players) do
-            if p.status == "invited" and (UnitInParty(QM:Short(name)) or UnitInRaid(QM:Short(name))) then
+            if p.status == "invited" and (QM.Yes(UnitInParty(QM:Short(name))) or QM.Yes(UnitInRaid(QM:Short(name)))) then
                 p.status = "joined"
                 if QM.CountGroupFormed then QM:CountGroupFormed() end
             end
@@ -542,15 +631,15 @@ function events:UPDATE_BATTLEFIELD_STATUS()
     end
 end
 
-QM:SetScript("OnEvent", function(self, event, ...)
+QM:SetScript("OnEvent", QM.Safe("core events", function(self, event, ...)
     if events[event] then events[event](self, ...) end
     if self.OnEventExtra then self:OnEventExtra(event, ...) end
-end)
+end))
 for event in pairs(events) do QM:RegisterEvent(event) end
 QM.events = events
 
 -- Heartbeat: refresh listing / sign-up and expire old entries.
-C_Timer.NewTicker(15, function()
+QM.Ticker(15, "heartbeat", function()
     if not QM.db then return end
     QM.tick = (QM.tick or 0) + 1
     if QM.hosting and QM.tick % 4 == 0 then QM:BroadcastListing(false) end
@@ -607,6 +696,12 @@ SlashCmdList.QUEME = function(msg)
         QM:ShowProfile(name)
     elseif msg == "guild" then
         QM:TellGuild()
+    elseif msg == "errors" or msg == "error" then
+        QM:PrintErrors()
+    elseif msg == "welcome" or msg == "help" then
+        QM:ShowWelcome()
+    elseif msg == "version" then
+        QM:PrintVersions()
     elseif msg == "minimap" then
         QM.db.minimap.hide = not QM.db.minimap.hide
         if QM.UpdateMinimapButton then QM:UpdateMinimapButton() end
