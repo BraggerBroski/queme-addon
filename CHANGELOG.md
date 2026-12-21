@@ -1,6 +1,14 @@
 # Que Me
 
-## v0.7.4
+## v1.0.0
+The first full release of Que Me, with everything from the v0.7 betas.
+
+### New
+- **Write your own invite message.** Options, Invite message: the whisper players without Que Me get when you invite them from chat or the Group Finder. `{bg}` becomes the battlegrounds you queue and `{tip}` your tip. A preview under the box shows exactly what gets sent. The Default button (or `/qm invitemsg reset`) puts the default back, and `/qm invitemsg <text>` sets it from chat.
+
+### Changed
+- **Shorter default invite message**, with Que Me as a small tag at the end instead of an ad: "Invited you to my Warsong Gulch group. I'll queue us, stay where you are. - Que Me". The tag is left off when your own message already says Que Me, or when "Mention Que Me" is off in Options.
+
 ### Fixed
 - **"Interface action blocked" when your queue group filled up.** Taking your Que Me listing down when the group was full sent hidden text to the Que Me channel from the group-change event, which the game only allows from a click. Que Me now never sends channel text, or searches the Group Finder, from an event or timer, whatever path it takes there. Clicks and typed commands still can.
 
@@ -140,6 +148,7 @@ A new **BG Tools** tab with tools for inside the battleground. Everything works 
 - **Your listing comes down when the group fills.** Que Me players stop seeing your group once it's full, and it comes back on its own if a spot opens. If you're also listed in the Group Finder, Que Me reminds you to remove that listing (the game doesn't let addons do it).
 
 ## v0.3.9
+
 ### Changed
 - **Leaderboard overview.** Instead of a "Rank by" button, the Leaderboard opens on tiles for every board at once: Damage, Healing, Killing blows, Wins, Win rate and Honorable kills. Each tile shows this week's top 5 and your own place. Click a tile to see that whole board, and "All boards" to go back. The role, class, battleground and bracket filters apply to every tile.
 
