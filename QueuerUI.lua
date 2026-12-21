@@ -693,7 +693,7 @@ function QM:BuildHostPanel(p)
     end
     h.more = Text(c, "GameFontDisableSmall", ""); h.more:SetPoint("LEFT", h.slots[5], "RIGHT", 4, 0)
     h.start = PanelButton(c, "Start queuing", 146, 28); h.start:SetPoint("BOTTOMRIGHT", -10, 10)
-    h.start:SetScript("OnClick", function() if QM.hosting then QM:StopHosting() else QM:StartHosting() end; QM:AutoRefresh() end)
+    h.start:SetScript("OnClick", function() if QM.hosting then QM:StopHosting() else QM:AutoRefresh(); QM:StartHosting(true) end end)
     Tip(h.start, "Be the Queuer", "Go to a battlemaster (or a world queue point), start here, pick your players, then use Join as Group at the battlemaster.")
 
     -- Filter bar.
@@ -942,7 +942,7 @@ function QM:BuildFindPanel(p)
     div:SetColorTexture(0.29, 0.22, 0.13, 1)
     local cs = Caption(c, "Let queuers pick me"); cs:SetPoint("TOPLEFT", 478, -10)
     f.sign = PanelButton(c, "Sign me up", 154, 28); f.sign:SetPoint("TOPLEFT", 478, -28)
-    f.sign:SetScript("OnClick", function() if QM.seeking then QM:StopSeeking() else QM:StartSeeking() end; QM:AutoRefresh() end)
+    f.sign:SetScript("OnClick", function() QM:AutoRefresh(); if QM.seeking then QM:StopSeeking() else QM:StartSeeking() end end)
     Tip(f.sign, "Sign up as Que Me", "Queuers on your faction and bracket see you, with your role and spec, and can pick you.")
     f.signHint = Text(c, "GameFontDisableSmall", ""); f.signHint:SetPoint("TOPLEFT", 478, -62)
     f.signHint:SetWidth(156); f.signHint:SetWordWrap(true)

@@ -217,9 +217,9 @@ function QM:InitGroup()
     -- A /reload while queuing: pick up where you left off.
     local at = self.db.hostingAt
     if at and time() - at < 10 * 60 and C_Timer then
-        C_Timer.After(12, function()
+        QM.After(12, "resume queuing", function()
             if not QM.hosting and IsInGroup and IsInGroup() then
-                QM:StartHosting()
+                QM:StartHosting(false)
                 QM:Print("Picked your queue group back up after the reload.")
             end
         end)

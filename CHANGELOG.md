@@ -1,5 +1,11 @@
 # Que Me
 
+## v0.7.1
+### Fixed
+- **"Interface action blocked" after a /reload while queuing.** Picking your queue group back up after a reload sent hidden text to the Que Me channel from a timer, which the game only allows from a click. It now waits for your next click.
+- **One protected action per click.** Start queuing and Sign me up now search the Group Finder first and only then send to the channel, and Que Me never tries a second protected action in the same click, so neither gets blocked.
+- **"attempt to perform boolean test on field 'isDelisted' (a secret boolean value)".** The Group Finder can hide a listing's details from addons. Que Me now reads only what it's allowed to and skips listings it can't read, instead of erroring.
+
 ## v0.7.0
 ### New
 - **Achievements tab.** Every achievement as a tile with its icon, what it takes, your progress bar ("1 / 25") or the day you unlocked it. Filter by All, General or a battleground. Picking a battleground shows your record there: games, wins, win rate and your best in one game (flag captures, bases assaulted, graveyards and towers...). The sidebar shows how many you have.

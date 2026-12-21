@@ -60,7 +60,7 @@ assert(A.QM.players["Bob-Realm"] and A.QM.players["Cat-Realm"], "waiting players
 -- Auto refresh searches at most every 30 seconds.
 local searches = 0
 A.env.C_LFGList.Search = function() searches = searches + 1 end
-A.QM.lastRefresh, A.QM.lastScan = nil, nil
+A.QM.lastRefresh, A.QM.lastScan, A.QM.protectedAt = nil, nil, nil   -- a new click
 A.QM:AutoRefresh(); A.QM:AutoRefresh()
 assert(searches == 1, "throttled")
 H.advance(31)
@@ -72,12 +72,12 @@ for _, m in ipairs(A.prints) do assert(not m:find("Searching the Group Finder"),
 -- must not stop the search when the tab opens.
 _G.LFGBrowseFrame = { IsShown = function() return true end, IsVisible = function() return false end }
 _G.LFGParentFrame = { IsShown = function() return false end, IsVisible = function() return false end }
-A.QM.lastRefresh, A.QM.lastScan = nil, nil
+A.QM.lastRefresh, A.QM.lastScan, A.QM.protectedAt = nil, nil, nil   -- a new click
 searches = 0
 A.QM:AutoRefresh()
 assert(searches == 1, "searches with the Group Finder closed")
 _G.LFGParentFrame.IsVisible = function() return true end
-A.QM.lastRefresh, A.QM.lastScan = nil, nil
+A.QM.lastRefresh, A.QM.lastScan, A.QM.protectedAt = nil, nil, nil   -- a new click
 A.QM:AutoRefresh()
 assert(searches == 1, "leaves an open Group Finder alone")
 _G.LFGParentFrame, _G.LFGBrowseFrame = nil, nil
@@ -88,9 +88,27 @@ local calls, order = {}, {}
 A.env.C_LFGList.Search = function(...) calls[#calls + 1] = select("#", ...); order[#order + 1] = "search" end
 local realSend = A.env.SendChatMessage
 A.env.SendChatMessage = function(...) order[#order + 1] = "chat"; return realSend(...) end
+A.QM.protectedAt = nil
 A.QM:Refresh()
 assert(#calls == 1 and calls[1] == 1, "exactly one Search(category) call")
 assert(order[1] == "search", "search comes first")
 A.env.SendChatMessage = realSend
+
+-- Text mode: the search used this click's one protected action, so the channel
+-- text isn't sent in the same click (the game would block it).
+A.QM.channelWorks = false
+order = {}
+A.env.SendChatMessage = function(...) order[#order + 1] = "chat"; return realSend(...) end
+A.QM.protectedAt = nil
+A.QM:Refresh()
+assert(#order == 1 and order[1] == "search", "no second protected action in one click")
+-- Resuming a queue group after /reload runs from a timer: never sends chat.
+A.QM.protectedAt = nil
+A.QM:StopHosting()
+order = {}
+A.QM:StartHosting(false)
+assert(#order == 0, "no chat from a timer")
+A.env.SendChatMessage = realSend
+A.QM.channelWorks = true
 
 print("QUEUER TESTS PASSED")
