@@ -236,8 +236,46 @@ local function resultActivityText(info)
     return table.concat(out, " "), ids
 end
 
+-- The leader's class, level and role from a Group Finder result. The call
+-- differs between clients, so try each known form.
+local ROLE_FROM_LFG = { HEALER = "HEAL", DAMAGER = "DPS", TANK = "DPS" }
+local function leaderInfo(id)
+    local L = C_LFGList
+    local ok, t
+    if L.GetSearchResultLeaderInfo then ok, t = pcall(L.GetSearchResultLeaderInfo, id) end
+    if not (ok and type(t) == "table") and L.GetSearchResultPlayerInfo then ok, t = pcall(L.GetSearchResultPlayerInfo, id, 1) end
+    if ok and type(t) == "table" then
+        local role = ROLE_FROM_LFG[t.assignedRole or ""]
+        if t.lfgRoles then
+            if t.lfgRoles.healer and not t.lfgRoles.dps and not t.lfgRoles.tank then role = "HEAL"
+            elseif not t.lfgRoles.healer and (t.lfgRoles.dps or t.lfgRoles.tank) then role = "DPS" end
+        end
+        return t.classFilename, t.level, role
+    end
+    if L.GetSearchResultMemberInfo then
+        local ok2, role, classFile = pcall(L.GetSearchResultMemberInfo, id, 1)
+        if ok2 then return classFile, nil, ROLE_FROM_LFG[role or ""] end
+    end
+end
+
+-- Drop Group Finder entries that are no longer listed. `keep` is the set of
+-- leader names still listed; entries not in it go. A player I already invited
+-- (or who joined) stays: they are past the Group Finder now.
+function QM:PruneGroupFinder(keep)
+    local changed = false
+    for key, e in pairs(self.listings) do
+        if e.source == "lfg" and not keep[e.name] then self.listings[key] = nil; changed = true end
+    end
+    for key, p in pairs(self.players) do
+        if p.source == "lfg" and p.status == "lfg" and not keep[p.name] then self.players[key] = nil; changed = true end
+    end
+    return changed
+end
+
 -- Read whatever the Group Finder last returned (our search or the user's own).
-function QM:ReadGroupFinderResults()
+-- `fresh` is true after a new search came back, false when the game only
+-- updated results it already had (someone delisted, a member joined...).
+function QM:ReadGroupFinderResults(fresh)
     if not lfgAvailable() then return end
     local fromOurScan = self.scanPending
     self.scanPending = false
@@ -247,8 +285,19 @@ function QM:ReadGroupFinderResults()
     if type(results) ~= "table" then return end
     local pvpCat = self:FindPvPCategory()
     local found = 0
+    local listed = {}        -- leaders still listed in these results
+    local bgSearch = fromOurScan
+    local changed = false
+    local now = time()
+    self.lfgSeen = self.lfgSeen or {}   -- leader -> when a new search last showed them
+    for name, t in pairs(self.lfgSeen) do
+        if now - t > self.EXTERNAL_TTL then self.lfgSeen[name] = nil end
+    end
     for _, id in ipairs(results) do
         local ok2, info = pcall(C_LFGList.GetSearchResultInfo, id)
+        if ok2 and type(info) == "table" and info.leaderName and not info.isDelisted then
+            listed[self:FullName(info.leaderName)] = true
+        end
         if ok2 and type(info) == "table" and not info.isDelisted and info.leaderName then
             local actText = resultActivityText(info)
             local text = table.concat({ info.name or "", info.comment or "", actText }, " ")
@@ -260,25 +309,36 @@ function QM:ReadGroupFinderResults()
                     if ok3 and type(a) == "table" and a.categoryID == pvpCat then inPvPCat = true end
                 end
             end
+            if inPvPCat then bgSearch = true end
             if any or inPvPCat then
                 local full = self:FullName(info.leaderName)
+                -- Only a new search proves a post is still up. Updates to old
+                -- results keep the time it was last seen, so it can age out.
+                if fresh then self.lfgSeen[full] = now end
+                local seenAt = self.lfgSeen[full] or 0   -- never in a new search: skip
                 local members = info.numMembers or 1
+                local class, level, role = leaderInfo(id)
                 local intent = self:DetectIntent(lower or "")
                 -- A group (2+), or a post that offers to queue, is a queuer listing.
                 -- A solo "need a queue" post is a player looking for a queuer.
-                if (members > 1 or intent == "queuer") and not self.listings["addon:" .. full] and not self:IsMe(full) then
+                local queuer = members > 1 or intent == "queuer"
+                local ttl = queuer and self.EXTERNAL_TTL or self.SEEK_TTL
+                if now - seenAt > ttl then
+                    -- Not in a new search for too long: it expired, don't bring it back.
+                elseif queuer and not self.listings["addon:" .. full] and not self:IsMe(full) then
                     self.listings["lfg:" .. full] = {
-                        source = "lfg", name = full, bgs = mask, cur = members, max = nil,
+                        source = "lfg", name = full, bgs = mask, cur = members, max = nil, class = class, level = level,
                         tip = tipFrom(lower or ""), note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120),
-                        time = time(),
+                        time = seenAt,
                     }
                     found = found + 1
                 elseif self.hosting and not self:IsMe(full) then
                     local p = self.players[full]
-                    if not p or p.source == "lfg" then
+                    if not p or (p.source == "lfg" and p.status == "lfg") then
                         self.players[full] = {
-                            name = full, source = "lfg", bgs = mask, role = "?", status = "lfg",
-                            note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120), time = time(),
+                            name = full, source = "lfg", bgs = mask, role = role or "?", status = "lfg",
+                            class = class, level = level,
+                            note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120), time = seenAt,
                         }
                         found = found + 1
                     end
@@ -286,7 +346,25 @@ function QM:ReadGroupFinderResults()
             end
         end
     end
-    if found > 0 then self:Changed() end
+    -- A fresh battleground search is the whole list: anyone missing from it has
+    -- delisted. A search of another category (dungeons, say) says nothing about
+    -- BG posts, so those only lose the entries the game marked delisted.
+    if fresh and bgSearch then
+        changed = self:PruneGroupFinder(listed) or changed
+    else
+        local gone = {}
+        for _, id in ipairs(results) do
+            local ok2, info = pcall(C_LFGList.GetSearchResultInfo, id)
+            if ok2 and type(info) == "table" and info.isDelisted and info.leaderName then
+                gone[self:FullName(info.leaderName)] = true
+            end
+        end
+        if next(gone) then
+            local keep = setmetatable({}, { __index = function(_, k) return not gone[k] end })
+            changed = self:PruneGroupFinder(keep) or changed
+        end
+    end
+    if found > 0 or changed then self:Changed() end
     if fromOurScan then
         self:Print(found > 0 and ("Group Finder: " .. found .. " battleground listing(s) found.")
             or "Group Finder: no battleground listings right now.")
@@ -304,10 +382,15 @@ function QM:InitScanner()
     f:SetScript("OnEvent", function(_, event, ...)
         if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" or event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
             if QM.db.scanGroupFinder then
+                if event == "LFG_LIST_SEARCH_RESULTS_RECEIVED" then QM.lfgFresh = true end
                 -- Coalesce bursts of updates.
                 if not QM.lfgPending then
                     QM.lfgPending = true
-                    C_Timer.After(0.5, function() QM.lfgPending = false; QM:ReadGroupFinderResults() end)
+                    C_Timer.After(0.5, function()
+                        local fresh = QM.lfgFresh
+                        QM.lfgPending, QM.lfgFresh = false, false
+                        QM:ReadGroupFinderResults(fresh)
+                    end)
                 end
             end
             return

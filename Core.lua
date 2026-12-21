@@ -245,6 +245,20 @@ function QM:ClassColor(classFile, text)
     return text
 end
 
+-- Class icon as inline text, so a list cell can show it before a name.
+function QM:ClassIcon(classFile, size)
+    local t = classFile and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[classFile]
+    if not t then return "" end
+    size = size or 14
+    return string.format("|TInterface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes:%d:%d:0:0:256:256:%d:%d:%d:%d|t ",
+        size, size, t[1] * 256, t[2] * 256, t[3] * 256, t[4] * 256)
+end
+
+-- Icon plus class-colored name; plain name when the class isn't known.
+function QM:ClassLabel(classFile, text)
+    return self:ClassIcon(classFile) .. self:ClassColor(classFile, text)
+end
+
 function QM:Money(gold)
     gold = tonumber(gold) or 0
     if gold <= 0 then return "none" end

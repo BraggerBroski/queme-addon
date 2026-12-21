@@ -187,7 +187,7 @@ local function BuildFind(p)
     ui.findList = List(p, -132, {
         { "Queuer", 0, 110 }, { "BGs", 112, 90 }, { "Lvl", 204, 40 }, { "Group", 246, 46 }, { "Tip", 294, 40 }, { "From", 336, 90 },
     }, function(r, e)
-        r.cells[1]:SetText(QM:Short(e.name))
+        r.cells[1]:SetText(QM:ClassLabel(e.class, QM:Short(e.name)))
         r.cells[2]:SetText(QM:BGText(e.bgs, true))
         r.cells[3]:SetText(e.bracket and QM:BracketText(e.bracket) or "?")
         r.cells[4]:SetText(e.max and (e.cur .. "/" .. e.max) or (e.cur and (e.cur .. "/?") or "?"))
@@ -270,7 +270,7 @@ local function BuildHost(p)
     ui.hostList = List(p, -132, {
         { "Player", 0, 110 }, { "Role", 112, 44 }, { "Lvl", 158, 30 }, { "BGs", 190, 80 }, { "Status", 272, 70 }, { "From", 344, 80 },
     }, function(r, pl)
-        r.cells[1]:SetText(QM:ClassColor(pl.class, QM:Short(pl.name)))
+        r.cells[1]:SetText(QM:ClassLabel(pl.class, QM:Short(pl.name)))
         r.cells[2]:SetText(pl.role == "HEAL" and "|cff33ff99Heal|r" or pl.role == "DPS" and "|cffff6060DPS|r" or "?")
         r.cells[3]:SetText(pl.level and pl.level > 0 and pl.level or "?")
         r.cells[4]:SetText(QM:BGText(pl.bgs, true))
