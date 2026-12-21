@@ -93,4 +93,26 @@ A.QM.db.autoSearch = true
 A.QM:AutoRefresh()
 assert(searched, "auto-search on")
 
+-- Channel text (protected) never goes out from an event or timer, even when a
+-- caller says it came from a click; it still does from a real click.
+do
+  local chat = 0
+  local real = A.env.SendChatMessage
+  A.env.SendChatMessage = function(...) chat = chat + 1; return real(...) end
+  A.QM.channelWorks = false
+  A.QM.protectedAt = nil
+  A.QM.Safe("event", function() A.QM:Broadcast("UNLIST", true) end)()
+  assert(chat == 0, "no channel text from an event")
+  -- Group full while hosting, noticed from the roster event.
+  A.QM.hosting, A.QM.unlistedFull = true, nil
+  A.QM.db.hostMax = 1
+  A.QM.Safe("roster", function() A.QM:BroadcastListing(true) end)()
+  assert(chat == 0 and A.QM.unlistedFull, "full-group unlist from an event sends no chat")
+  A.QM.hosting, A.QM.unlistedFull, A.QM.db.hostMax = false, nil, 5
+  A.QM:Broadcast("UNLIST", true)
+  assert(chat == 1, "a click still sends")
+  A.env.SendChatMessage = real
+  A.QM.channelWorks = true
+end
+
 print("RELEASE TESTS PASSED")

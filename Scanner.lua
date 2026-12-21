@@ -241,8 +241,9 @@ function QM:ScanGroupFinder(quiet)
     -- accepts: the category alone. The saved language filter (all languages,
     -- set above) applies to it. Callers must search before anything else
     -- protected in the same click, such as sending to the channel.
-    if not self:ClaimProtected() then
-        -- Something else protected already ran in this click: the game would block it.
+    if self.handlerDepth > 0 or not self:ClaimProtected() then
+        -- Not a click (an event or timer), or something else protected already
+        -- ran in this click: the game would block it.
         self.searchBlocked = time()
         return
     end
