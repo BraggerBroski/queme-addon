@@ -65,6 +65,25 @@ QM.scanPending = true    -- our own BG search came back empty
 fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
 assert(not QM.listings["lfg:Hal-Realm"], "group gone after empty BG search")
 
+-- The game can hide every field of a result from addons (secret values):
+-- such results are skipped, without comparing or testing the hidden values.
+do
+  local function secretVal()
+    return setmetatable({}, { __eq = function() error("compared a secret") end,
+      __index = function() error("indexed a secret") end, __len = function() error("secret") end })
+  end
+  local secrets = {}
+  local function S() local v = secretVal(); secrets[v] = true; return v end
+  env.issecretvalue = function(v) return secrets[v] == true end
+  local hidden = { partyGUID = "Party-1", leaderName = S(), name = S(), comment = S(), isDelisted = S(), numMembers = S(), activityIDs = S() }
+  local before = 0
+  for _ in pairs(QM.players) do before = before + 1 end
+  results = { hidden, solo("Eve-Realm") }
+  fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+  assert(QM.players["Eve-Realm"], "readable result still read")
+  env.issecretvalue = nil
+end
+
 print("GROUP FINDER TESTS PASSED")
 
 -- Class, level and role come from the leader's Group Finder info.

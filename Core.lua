@@ -120,6 +120,15 @@ function QM.Safe(label, fn)
     end
 end
 
+-- WoW Forever allows one protected action (Group Finder search, channel text)
+-- per click. Claim it before making one; a second claim in the same frame is refused.
+function QM:ClaimProtected()
+    local t = GetTime and GetTime() or 0
+    if self.protectedAt == t then return false end
+    self.protectedAt = t
+    return true
+end
+
 -- C_Timer.After / NewTicker with the guard.
 function QM.After(delay, label, fn)
     return C_Timer.After(delay, QM.Safe(label, fn))
@@ -427,12 +436,14 @@ end
 ------------------------------------------------------------------------
 -- Hosting (Queuer) and signing up (Que Me)
 ------------------------------------------------------------------------
-function QM:StartHosting()
+-- fromClick: true only when called straight from a button press. The plain-chat
+-- fallback is a protected action the game blocks anywhere else (a timer, an event).
+function QM:StartHosting(fromClick)
     self.hosting = true
     self.groupCounted = nil
     self.unlistedFull = nil
     self.seeking = false
-    self:BroadcastListing(true)
+    self:BroadcastListing(fromClick)
     self:Print(string.format("You are now a Queuer for %s (%s), up to %d people, tip %s.",
         self:BGText(self.db.hostBGs), self:BracketText(self:Bracket()), self.db.hostMax, self:Money(self.db.hostTip)))
     self:Changed()

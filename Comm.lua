@@ -98,7 +98,7 @@ function QM:Broadcast(msg, fromClick)
         self:SendAddon(msg, "CHANNEL", id)
     end
     if IsInGuild() then self:SendAddon(msg, "GUILD") end
-    if id and fromClick and self.channelWorks ~= true then
+    if id and fromClick and self.channelWorks ~= true and self:ClaimProtected() then
         pcall(SendChatMessage, self.TEXT_TAG .. msg, "CHANNEL", nil, id)
     end
 end

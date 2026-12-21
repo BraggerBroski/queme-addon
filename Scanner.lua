@@ -136,6 +136,30 @@ end
 ------------------------------------------------------------------------
 QM.SCAN_TIMEOUT = 6
 
+-- Group Finder tables can come back with fields the game hides from addons
+-- ("secret" values: name, leader, comment, isDelisted...). Copy only what
+-- can be read; hidden fields read as missing, so the result is skipped.
+local function readable(t, depth)
+    if QM.IsSecret(t) or type(t) ~= "table" then return nil end
+    local out = {}
+    for k, v in pairs(t) do
+        if not QM.IsSecret(k) and not QM.IsSecret(v) then
+            if type(v) == "table" then
+                if (depth or 0) < 2 then out[k] = readable(v, (depth or 0) + 1) end
+            else
+                out[k] = v
+            end
+        end
+    end
+    return out
+end
+QM.ReadableTable = readable
+
+local function resultInfo(id)
+    local ok, info = pcall(C_LFGList.GetSearchResultInfo, id)
+    if ok then return readable(info) end
+end
+
 local function lfgAvailable()
     return C_LFGList and C_LFGList.GetSearchResults and C_LFGList.GetSearchResultInfo
 end
@@ -143,7 +167,8 @@ end
 local function categoryName(id)
     if C_LFGList.GetLfgCategoryInfo then
         local ok, info = pcall(C_LFGList.GetLfgCategoryInfo, id)
-        if ok and type(info) == "table" and info.name then return info.name end
+        info = ok and readable(info)
+        if info and info.name then return info.name end
     end
     if C_LFGList.GetCategoryInfo then
         local ok, name = pcall(C_LFGList.GetCategoryInfo, id)
@@ -216,6 +241,11 @@ function QM:ScanGroupFinder(quiet)
     -- accepts: the category alone. The saved language filter (all languages,
     -- set above) applies to it. Callers must search before anything else
     -- protected in the same click, such as sending to the channel.
+    if not self:ClaimProtected() then
+        -- Something else protected already ran in this click: the game would block it.
+        self.searchBlocked = time()
+        return
+    end
     self.searchBlocked = nil
     local ok = pcall(C_LFGList.Search, cat)
     if ok then
@@ -242,7 +272,8 @@ local function resultActivityText(info)
     for _, id in ipairs(ids) do
         if C_LFGList.GetActivityInfoTable then
             local ok, a = pcall(C_LFGList.GetActivityInfoTable, id)
-            if ok and type(a) == "table" then out[#out + 1] = a.fullName or a.shortName or "" end
+            a = ok and readable(a)
+            if a then out[#out + 1] = a.fullName or a.shortName or "" end
         end
     end
     return table.concat(out, " "), ids
@@ -256,7 +287,8 @@ local function leaderInfo(id)
     local ok, t
     if L.GetSearchResultLeaderInfo then ok, t = pcall(L.GetSearchResultLeaderInfo, id) end
     if not (ok and type(t) == "table") and L.GetSearchResultPlayerInfo then ok, t = pcall(L.GetSearchResultPlayerInfo, id, 1) end
-    if ok and type(t) == "table" then
+    t = ok and readable(t)
+    if t then
         local role = ROLE_FROM_LFG[t.assignedRole or ""]
         if t.lfgRoles then
             if t.lfgRoles.healer and not t.lfgRoles.dps and not t.lfgRoles.tank then role = "HEAL"
@@ -266,7 +298,7 @@ local function leaderInfo(id)
     end
     if L.GetSearchResultMemberInfo then
         local ok2, role, classFile = pcall(L.GetSearchResultMemberInfo, id, 1)
-        if ok2 then return classFile, nil, ROLE_FROM_LFG[role or ""] end
+        if ok2 then return QM.Plain(classFile), nil, ROLE_FROM_LFG[QM.Plain(role) or ""] end
     end
 end
 
@@ -306,11 +338,12 @@ function QM:ReadGroupFinderResults(fresh)
         if now - t > self.EXTERNAL_TTL then self.lfgSeen[name] = nil end
     end
     for _, id in ipairs(results) do
-        local ok2, info = pcall(C_LFGList.GetSearchResultInfo, id)
-        if ok2 and type(info) == "table" and info.leaderName and not info.isDelisted then
+        local info = resultInfo(id)
+        local ok2 = info ~= nil
+        if ok2 and info.leaderName and not info.isDelisted then
             listed[self:FullName(info.leaderName)] = true
         end
-        if ok2 and type(info) == "table" and not info.isDelisted and info.leaderName then
+        if ok2 and not info.isDelisted and info.leaderName then
             local actText = resultActivityText(info)
             local text = table.concat({ info.name or "", info.comment or "", actText }, " ")
             local mask, any, lower = self:DetectBGs(text)
@@ -318,7 +351,8 @@ function QM:ReadGroupFinderResults(fresh)
             if pvpCat and info.activityIDs and C_LFGList.GetActivityInfoTable then
                 for _, aid in ipairs(info.activityIDs) do
                     local ok3, a = pcall(C_LFGList.GetActivityInfoTable, aid)
-                    if ok3 and type(a) == "table" and a.categoryID == pvpCat then inPvPCat = true end
+                    a = ok3 and readable(a)
+                    if a and a.categoryID == pvpCat then inPvPCat = true end
                 end
             end
             if inPvPCat then bgSearch = true end
@@ -369,8 +403,8 @@ function QM:ReadGroupFinderResults(fresh)
     else
         local gone = {}
         for _, id in ipairs(results) do
-            local ok2, info = pcall(C_LFGList.GetSearchResultInfo, id)
-            if ok2 and type(info) == "table" and info.isDelisted and info.leaderName then
+            local info = resultInfo(id)
+            if info and info.isDelisted and info.leaderName then
                 gone[self:FullName(info.leaderName)] = true
             end
         end
