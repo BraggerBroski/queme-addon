@@ -27,7 +27,11 @@ function QM:AddHistory(fp, m)
         fp = fp, t = m.t or self:Now(), bg = m.bg, won = (mine.f == m.win), br = m.br,
         dmg = mine.dmg or 0, heal = mine.heal or 0, kb = mine.kb or 0, hk = mine.hk or 0, d = mine.d or 0,
         n = n, rd = rankDmg, rh = rankHeal, class = mine.c,
+        honor = mine.hon and mine.hon > 0 and math.floor(mine.hon) or nil,   -- the scoreboard's count
     }
+    -- Honor actually gained in this battleground, end-of-match bonus included,
+    -- is filled in as it arrives (see Honor.lua).
+    if self.LinkHonorToHistory then self:LinkHonorToHistory(e) end
     H[#H + 1] = e
     table.sort(H, function(a, b) return (a.t or 0) > (b.t or 0) end)
     while #H > MAX_HISTORY do table.remove(H) end
@@ -59,9 +63,11 @@ end
 
 -- Totals for a list of entries, newest first.
 function QM:HistorySummary(rows)
-    local s = { games = #rows, wins = 0, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0, streak = 0, best = 0 }
+    local s = { games = #rows, wins = 0, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0, streak = 0, best = 0,
+        honor = 0, honorGames = 0 }
     for _, e in ipairs(rows) do
         if e.won then s.wins = s.wins + 1 end
+        if e.honor then s.honor, s.honorGames = s.honor + e.honor, s.honorGames + 1 end
         s.dmg, s.heal, s.kb, s.hk, s.d = s.dmg + e.dmg, s.heal + e.heal, s.kb + e.kb, s.hk + e.hk, s.d + e.d
     end
     -- Current streak counts back from the newest game; best is the longest run.

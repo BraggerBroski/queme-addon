@@ -269,6 +269,32 @@ do
   assert(#mk == 4 and mk[1].count == 12 and mk[3].key == "DI" and mk[3].count == 3 and mk[4].count == 0 and mk[1].icon == 77)
 end
 
+-- Honor per battleground goes on its History entry, end-of-match bonus included.
+do
+  local honor = 20000
+  env.C_CurrencyInfo.GetCurrencyListInfo = function(i)
+    if i == 3 then return { name = "Honor", quantity = honor, maxQuantity = 25000 } end
+    return { name = "x", isHeader = true }
+  end
+  local inst = "none"
+  env.GetInstanceInfo = function() return "Arathi Basin", inst, 0, "", 0, 0, false, 529 end
+  QM:UpdateHonor(5000)
+  inst = "pvp"; QM:UpdateHonor(5000); QM:HonorEnteredWorld(5000)
+  honor = 20150; QM:UpdateHonor(5100)                 -- kills
+  local e = { fp = "x", honor = 120 }                 -- History entry at match end (scoreboard says 120)
+  QM:LinkHonorToHistory(e)
+  assert(e.honor == 150, "tracked beats scoreboard: " .. e.honor)
+  honor = 20550; QM:UpdateHonor(5200)                 -- end-of-match bonus
+  inst = "none"; QM:UpdateHonor(5210); QM:HonorEnteredWorld(5210)
+  honor = 20600; QM:UpdateHonor(5250)                 -- late bonus, within the grace time
+  assert(e.honor == 600, "bonus counted: " .. e.honor)
+  honor = 20700; QM:UpdateHonor(5400)                 -- questing honor long after: not this BG
+  assert(e.honor == 600, "after the grace time: " .. e.honor)
+  local sum = QM:HistorySummary({ { won = true, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0, honor = 600 },
+    { won = false, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0 }, { won = true, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0, honor = 200 } })
+  assert(sum.honor == 800 and sum.honorGames == 2)
+end
+
 -- Tab targets enemy players only, in battlegrounds only, never in combat.
 do
   local over = {}

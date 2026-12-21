@@ -586,7 +586,7 @@ local function BuildHistory(p)
 
     ui.histList = List(p, -76, {
         { "When", 0, 86 }, { "Battleground", 88, 108 }, { "Result", 198, 40 }, { "Damage", 240, 56 },
-        { "Healing", 298, 56 }, { "KB", 356, 26 }, { "HK", 384, 28 }, { "Died", 414, 28 }, { "Counted", 444, 60 },
+        { "Healing", 298, 56 }, { "KB", 356, 26 }, { "HK", 384, 28 }, { "Died", 414, 28 }, { "Honor", 444, 44 }, { "Counted", 490, 58 },
     }, function(r, e)
         r.cells[1]:SetText(histDate(e.t))
         r.cells[2]:SetText(QM:BGName(e.bg))
@@ -594,8 +594,9 @@ local function BuildHistory(p)
         r.cells[4]:SetText(QM:Num(e.dmg) .. (e.rd == 1 and e.dmg > 0 and " |cffffd100#1|r" or ""))
         r.cells[5]:SetText(QM:Num(e.heal) .. (e.rh == 1 and e.heal > 0 and " |cffffd100#1|r" or ""))
         r.cells[6]:SetText(e.kb); r.cells[7]:SetText(e.hk); r.cells[8]:SetText(e.d)
+        r.cells[9]:SetText(e.honor and ("|cffffd100" .. QM:Commas(e.honor) .. "|r") or "|cff888888-|r")
         local ok = QM:HistoryStatus(e)
-        r.cells[9]:SetText(ok == true and "|cff33ff99Verified|r" or ok == false and "|cffffd100Waiting|r" or "|cff888888-|r")
+        r.cells[10]:SetText(ok == true and "|cff33ff99Verified|r" or ok == false and "|cffffd100Waiting|r" or "|cff888888-|r")
         setButton(r.btn1, nil)
         local m = QM.S.matches[e.fp]
         setButton(r.btn2, "Scoreboard", function() QM:ShowScoreboard(e.fp) end, m and m.rows and true or false)
@@ -612,6 +613,7 @@ local function BuildHistory(p)
             GameTooltip:SetText(QM:BGName(e.bg) .. (e.won and "  |cff33ff99Won|r" or "  |cffff6060Lost|r"))
             GameTooltip:AddLine(date("%A %b %d, %H:%M", e.t), 1, 1, 1)
             GameTooltip:AddLine(string.format("Damage #%d and healing #%d of %d players", e.rd or 0, e.rh or 0, e.n or 0), 0.8, 0.8, 0.8)
+            if e.honor then GameTooltip:AddLine(QM:Commas(e.honor) .. " honor gained", 1, 0.82, 0) end
             local ok = QM:HistoryStatus(e)
             GameTooltip:AddLine(ok == true and "Verified: counts on the leaderboard."
                 or ok == false and "Waiting for a second Que Me player in this match to agree."
@@ -636,8 +638,10 @@ function QM:RefreshHistory()
     else
         ui.histSum1:SetText(string.format("%d played  ·  |cff33ff99%d won|r  ·  |cffff6060%d lost|r  ·  %s win rate",
             s.games, s.wins, s.games - s.wins, self:Pct(s.wins, s.games)))
-        ui.histSum2:SetText(string.format("Streak %d (best %d)  ·  Avg %s damage, %s healing, %.1f KB, %.1f deaths",
-            s.streak, s.best, self:Num(math.floor(s.dmg / s.games)), self:Num(math.floor(s.heal / s.games)), s.kb / s.games, s.d / s.games))
+        local hon = s.honorGames > 0 and string.format("  ·  |cffffd100%s honor|r (%s a game)",
+            self:Commas(s.honor), self:Commas(s.honor / s.honorGames)) or ""
+        ui.histSum2:SetText(string.format("Streak %d (best %d)  ·  Avg %s damage, %s healing, %.1f KB, %.1f deaths%s",
+            s.streak, s.best, self:Num(math.floor(s.dmg / s.games)), self:Num(math.floor(s.heal / s.games)), s.kb / s.games, s.d / s.games, hon))
     end
     ui.histList:Fill(rows, "Nothing here yet. Play a battleground with Que Me running.")
     ui.histStatus:SetText(#(self.S.history or {}) .. " battlegrounds saved. Scoreboards are kept for 3 weeks.")
@@ -1045,7 +1049,7 @@ local function BuildGeneral(p)
     ui.hIcon:SetTexture("Interface\\Icons\\INV_BannerPVP_02")
     ui.hIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
     ui.hBar = CreateFrame("StatusBar", nil, hm)
-    ui.hBar:SetSize(150, 12)
+    ui.hBar:SetSize(110, 12)
     ui.hBar:SetPoint("LEFT", ui.hIcon, "RIGHT", 6, 0)
     ui.hBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
     ui.hBar:SetStatusBarColor(0.85, 0.6, 0.15)
@@ -1135,10 +1139,8 @@ function QM:RefreshGeneral()
         ui.hBar:SetValue(math.min(1, H.honor / H.max))
         local t = string.format("|cffffd100%s|r / %s honor", self:Commas(H.honor), self:Commas(H.max))
         if H.honor >= H.max then t = t .. "  |cffff6060capped: spend some|r" end
-        if H.gained > 0 then
-            t = t .. string.format("  ·  +%s this session", self:Commas(H.gained))
-            if H.perHour then t = t .. string.format(" (%s/hr)", self:Commas(H.perHour)) end
-        end
+        t = t .. string.format("  ·  Session: |cffffd100+%s|r", self:Commas(H.gained))
+        t = t .. (H.perHour and string.format(", |cffffd100%s per hour|r", self:Commas(H.perHour)) or ", per hour after 5 min")
         ui.hText:SetText(t)
     else
         ui.hBar:SetValue(0)

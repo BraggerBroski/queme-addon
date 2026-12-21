@@ -65,6 +65,41 @@ end
 local session = { gained = 0 }
 QM.honorSession = session
 
+-- Honor gained in the current battleground. It keeps counting for a little
+-- while after you leave, because the end-of-match bonus can arrive late.
+local BG_GRACE = 90
+local run                       -- { gained, entry, closeAt }
+
+local function inBG()
+    local _, instanceType = GetInstanceInfo()
+    return instanceType == "pvp"
+end
+
+local function addToRun(n)
+    if not run then return end
+    run.gained = run.gained + n
+    if run.entry then run.entry.honor = math.max(run.entry.scoreHonor or 0, run.gained) end
+end
+
+-- History made an entry for this battleground: honor gained so far goes on it.
+function QM:LinkHonorToHistory(e)
+    if not run or run.entry then return end
+    run.entry = e
+    e.scoreHonor = e.honor
+    addToRun(0)
+end
+
+function QM:HonorEnteredWorld(now)
+    now = now or time()
+    if inBG() then
+        if not run or run.closeAt then run = { gained = 0 } end
+    elseif run and not run.closeAt then
+        run.closeAt = now + BG_GRACE
+    end
+end
+
+function QM:CurrentBGHonor() return run and run.gained end
+
 function QM:UpdateHonor(now)
     now = now or time()
     local h = self:ReadHonor()
@@ -73,6 +108,8 @@ function QM:UpdateHonor(now)
         session.last, session.start = h, session.start or now
     elseif h > session.last then
         session.gained = session.gained + (h - session.last)
+        if run and run.closeAt and now > run.closeAt then run = nil end
+        addToRun(h - session.last)
     end
     session.last = h
     session.start = session.start or now
@@ -85,6 +122,7 @@ function QM:HonorInfo(now)
     local out = { honor = h, max = (max and max > 0) and max or self.HONOR_CAP, icon = icon, gained = session.gained }
     local hours = session.start and (now - session.start) / 3600 or 0
     out.perHour = hours >= 5 / 60 and math.floor(session.gained / hours + 0.5) or nil
+    out.minutes = math.floor(hours * 60)
     if GetPVPSessionStats then
         local ok, hk = pcall(GetPVPSessionStats)
         out.hkToday = ok and tonumber(P(hk)) or nil
@@ -125,6 +163,11 @@ for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CURRENCY_DISPLAY_UPDATE", "HONOR_
 end
 ev:SetScript("OnEvent", function(_, event)
     if not QM.db then return end
-    if event ~= "BAG_UPDATE_DELAYED" then QM:UpdateHonor() end
+    if event == "PLAYER_ENTERING_WORLD" then
+        QM:UpdateHonor()            -- honor before entering counts as before the battleground
+        QM:HonorEnteredWorld()
+    elseif event ~= "BAG_UPDATE_DELAYED" then
+        QM:UpdateHonor()
+    end
     if QM.ui and QM.ui.tab == "general" and QM.RefreshUI then QM:RefreshUI() end
 end)

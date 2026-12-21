@@ -204,7 +204,7 @@ local function readRow(i)
         local s = C_PvP.GetScoreInfo(i)
         if s and s.name then
             return { n = s.name, c = s.classToken, f = s.faction, kb = s.killingBlows, hk = s.honorableKills,
-                d = s.deaths, dmg = s.damageDone, heal = s.healingDone }
+                d = s.deaths, dmg = s.damageDone, heal = s.healingDone, hon = s.honorGained }
         end
     end
     if GetBattlefieldScore then
@@ -212,7 +212,7 @@ local function readRow(i)
         if not a[1] then return nil end
         -- Classic-style returns have a PvP rank before race; retail-style don't.
         local classic = type(a[10]) == "string"
-        return { n = a[1], kb = a[2], hk = a[3], d = a[4], f = a[6],
+        return { n = a[1], kb = a[2], hk = a[3], d = a[4], hon = a[5], f = a[6],
             c = classic and a[10] or a[9], dmg = classic and a[11] or a[10], heal = classic and a[12] or a[11] }
     end
 end
@@ -257,6 +257,7 @@ function QM:CaptureScoreboard()
             r.kb, r.hk, r.d = math.floor(tonumber(r.kb) or 0), math.floor(tonumber(r.hk) or 0), math.floor(tonumber(r.d) or 0)
             r.dmg, r.heal = math.floor(tonumber(r.dmg) or 0), math.floor(tonumber(r.heal) or 0)
             r.f = tonumber(r.f) or 0
+            r.hon = tonumber(r.hon)
             rows[#rows + 1] = r
         end
     end
