@@ -57,6 +57,17 @@ local defaults = {
     bgSetup = { auto = false },
 }
 
+-- During a match the game hides some numbers (scoreboard damage, enemy health)
+-- as "secret" values: addons may pass them to the game's widgets but not compare
+-- or do maths on them. QM:Plain gives nil for those.
+function QM.IsSecret(v)
+    return issecretvalue ~= nil and issecretvalue(v) and true or false
+end
+function QM.Plain(v)
+    if issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
+
 local band, bor = bit.band, bit.bor
 QM.band, QM.bor = band, bor
 

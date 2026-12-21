@@ -17,13 +17,20 @@ local pending               -- roster changed in combat; apply after
 
 -- Names come through as "Ann", "Ann Lee" or "Ann-Realm" depending on where they
 -- were read; the first name, lower case, is what they all share.
+local plain, isSecret = QM.Plain, QM.IsSecret
+
 local function keyOf(name)
-    return ((name or ""):match("^[^%s%-]+") or ""):lower()
+    name = plain(name)
+    if type(name) ~= "string" then return "" end
+    return ((name:match("^[^%s%-]+")) or ""):lower()
 end
 QM.BGKey = keyOf
 
+-- nil when the scoreboard hides the numbers (during a match on newer clients).
 local function isHealer(r)
-    return (r.heal or 0) > 3000 and (r.heal or 0) > (r.dmg or 0) * 1.2
+    local heal, dmg = tonumber(plain(r.heal)), tonumber(plain(r.dmg))
+    if not heal then return nil end
+    return heal > 3000 and heal > (dmg or 0) * 1.2
 end
 
 -- Read the scoreboard into the roster. Returns true when the enemy list changed.
@@ -31,10 +38,16 @@ function QM:ReadBGRoster(rows, mySide)
     rows = rows or {}
     local list, byKey = {}, {}
     for _, r in ipairs(rows) do
-        if r.n and r.n ~= "" then
-            local key = keyOf(r.n)
-            local e = { key = key, name = r.n, short = self:Short(r.n), class = r.c,
-                side = (tonumber(r.f) == 0) and "H" or "A", healer = isHealer(r) }
+        local n, f = plain(r.n), tonumber(plain(r.f))
+        if type(n) == "string" and n ~= "" and f and keyOf(n) ~= "" then
+            local key = keyOf(n)
+            local healer = isHealer(r)
+            if healer == nil then
+                local old = self.BGRosterByKey[key]
+                healer = old and old.healer or false
+            end
+            local e = { key = key, name = n, short = self:Short(n), class = plain(r.c),
+                side = (f == 0) and "H" or "A", healer = healer }
             list[#list + 1] = e
             byKey[key] = e
         end
@@ -119,36 +132,45 @@ local function friendlyUnits()
     return out
 end
 
+local function yes(v) return plain(v) and true or false end
+
 local function enemyKey(u)
-    if not (UnitExists(u) and UnitIsPlayer(u) and UnitIsEnemy("player", u)) then return nil end
-    return keyOf(UnitName(u))
+    if not (yes(UnitExists(u)) and yes(UnitIsPlayer(u)) and yes(UnitIsEnemy("player", u))) then return nil end
+    local key = keyOf(UnitName(u))
+    return key ~= "" and key or nil
 end
 
 local function see(u, key, t)
     local s = seen[key] or {}
     seen[key] = s
     local hp, mx = UnitHealth(u), UnitHealthMax(u)
-    s.hp = (mx and mx > 0) and hp / mx or s.hp
-    s.dead = UnitIsDeadOrGhost(u)
-    if s.dead then s.hp = 0 end
+    if isSecret(hp) or isSecret(mx) then
+        -- Hidden numbers: the health bar can still show them, the text can't.
+        s.rawHp, s.rawMax, s.hp = hp, mx, nil
+    else
+        s.rawHp, s.rawMax = nil, nil
+        s.hp = (mx and mx > 0) and hp / mx or s.hp
+    end
+    local dead = plain(UnitIsDeadOrGhost(u))
+    if dead ~= nil then s.dead = dead end
+    if s.dead then s.hp, s.rawHp = 0, nil end
     s.t = t
-    if UnitIsUnit(u .. "target", "player") then s.onMe = t end
+    if yes(UnitIsUnit(u .. "target", "player")) then s.onMe = t end
 end
 
 -- Returns key -> number of my team targeting them.
 function QM:ScanEnemies(t)
     local counts = {}
-    for _, u in ipairs(UNITS) do
+    -- One unit the game won't tell us about must not stop the rest.
+    local function look(u, count)
         local key = enemyKey(u)
-        if key then see(u, key, t) end
+        if not key then return end
+        if count then counts[key] = (counts[key] or 0) + 1 end
+        see(u, key, t)
     end
+    for _, u in ipairs(UNITS) do pcall(look, u) end
     for _, f in ipairs(friendlyUnits()) do
-        local u = f == "player" and "target" or (f .. "target")
-        local key = enemyKey(u)
-        if key then
-            counts[key] = (counts[key] or 0) + 1
-            see(u, key, t)
-        end
+        pcall(look, f == "player" and "target" or (f .. "target"), true)
     end
     return counts
 end
@@ -270,7 +292,7 @@ function QM:PaintEnemies(t, counts)
     if not frame or not frame:IsShown() then return end
     counts = counts or {}
     local healers = 0
-    local targetKey = UnitExists("target") and keyOf(UnitName("target"))
+    local targetKey = yes(UnitExists("target")) and keyOf(UnitName("target"))
     for i = 1, MAX_ROWS do
         local r = frame.rows[i]
         local e = r.entry
@@ -282,11 +304,16 @@ function QM:PaintEnemies(t, counts)
             local fresh = s and s.t and (t - s.t) < 10
             if s and s.dead and fresh then
                 r.bar:SetStatusBarColor(0.3, 0.3, 0.3, 0.8)
+                r.bar:SetMinMaxValues(0, 1)
                 r.bar:SetValue(1)
                 r.name:SetText("|cff888888" .. e.short .. "  (dead)|r")
             else
                 r.bar:SetStatusBarColor(cr, cg, cb, fresh and 0.85 or 0.35)
-                r.bar:SetValue(s and s.hp or 1)
+                if not (s and s.rawHp and fresh and pcall(r.bar.SetMinMaxValues, r.bar, 0, s.rawMax)
+                        and pcall(r.bar.SetValue, r.bar, s.rawHp)) then
+                    r.bar:SetMinMaxValues(0, 1)
+                    r.bar:SetValue(s and s.hp or 1)
+                end
                 local hp = (s and s.hp and fresh) and string.format("  |cffdddddd%d%%|r", s.hp * 100) or ""
                 r.name:SetText(e.short .. hp)
             end
@@ -369,7 +396,7 @@ function QM:OnBGScore()
         local side = BT:MySide()
         local enemyRows = 0
         for _, r in ipairs(rows) do
-            if ((tonumber(r.f) == 0) and "H" or "A") ~= side then enemyRows = enemyRows + 1 end
+            if ((tonumber(plain(r.f)) == 0) and "H" or "A") ~= side then enemyRows = enemyRows + 1 end
         end
         -- The scoreboard can be filtered to one side. Show everyone again, once per
         -- battleground, and only while nobody is looking at it.

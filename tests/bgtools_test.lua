@@ -198,6 +198,44 @@ do
   assert(resets == 1 and QM.BGRosterByKey.kael, "enemy read without touching the filter")
 end
 
+-- Hidden ("secret") numbers during a match: no maths or comparisons on them.
+do
+  local secrets = setmetatable({}, { __mode = "k" })
+  local function boom() error("attempt to compare a secret number value") end
+  local function secret() local v = setmetatable({}, { __lt = boom, __le = boom, __add = boom, __sub = boom, __mul = boom, __div = boom, __eq = boom }); secrets[v] = true; return v end
+  env.issecretvalue = function(v) return secrets[v] == true end
+  -- Healer seen while numbers were readable stays marked when they're hidden.
+  QM:ReadBGRoster({ { n = "Lira Moss", c = "DRUID", f = 0, dmg = 100, heal = 90000 } }, "A")
+  assert(QM.BGRosterByKey.lira.healer)
+  local ok, err = pcall(QM.ReadBGRoster, QM, {
+    { n = "Lira Moss", c = "DRUID", f = 0, dmg = secret(), heal = secret() },
+    { n = "Kael Morrow", c = "MAGE", f = 0, dmg = secret(), heal = secret() },
+  }, "A")
+  assert(ok, "roster with hidden numbers: " .. tostring(err))
+  assert(QM.BGRosterByKey.lira.healer and not QM.BGRosterByKey.kael.healer)
+  -- Enemy health hidden: kept for the bar, no text, no error.
+  local units2 = { target = { name = "Kael" } }
+  env.IsInRaid = function() return false end; env.GetNumGroupMembers = function() return 0 end
+  env.UnitExists = function(u) return units2[u] ~= nil end
+  env.UnitIsPlayer = env.UnitExists
+  env.UnitIsEnemy = function(_, u) return units2[u] ~= nil end
+  env.UnitName = function(u) if u == "player" then return "Ann" end return units2[u] and units2[u].name end
+  env.UnitHealth = function() return secret() end
+  env.UnitHealthMax = function() return secret() end
+  env.UnitIsDeadOrGhost = function() return false end
+  local ok2, counts2 = pcall(QM.ScanEnemies, QM, 200)
+  assert(ok2 and counts2.kael == 1, "scan with hidden health: " .. tostring(counts2))
+  BT.bg = "AB"
+  QM:LayoutEnemies(select(2, QM:ReadBGRoster({ { n = "Kael Morrow", c = "MAGE", f = 0 } }, "A")))
+  assert(pcall(QM.PaintEnemies, QM, 200, counts2), "paint with hidden health")
+  -- A hidden name is skipped, not an error.
+  env.UnitName = function(u) if u == "player" then return "Ann" end return secret() end
+  assert(pcall(QM.ScanEnemies, QM, 201))
+  assert(BT.ParseScore(secret()) == nil, "hidden score text")
+  env.UnitExists = function() return false end
+  env.issecretvalue = nil
+end
+
 -- Timer callouts: "Que Me: Stables will be captured by Horde in 0:42", to battleground chat.
 assert(BT.TimerText("Stables", "H", 42) == "Stables will be captured by Horde in 0:42")
 assert(BT.TimerText("Farm", nil, 5) == "Farm will be captured in 0:05")
