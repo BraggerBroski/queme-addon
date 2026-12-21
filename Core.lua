@@ -41,6 +41,7 @@ local defaults = {
     raidWarnings = true,        -- show alerts as a raid warning in the middle of the screen
     autoSearch = true,          -- search the Group Finder when opening Find a Queuer / Be the Queuer
     shareLine = true,           -- "Sent with Que Me" line on whispers to players without the addon
+    inviteMsg = "",             -- my own invite whisper; empty means the short default
     minimap = { angle = 200, hide = false },
     hideProfile = false,
     minWitnesses = 2,           -- Que Me players who must report the same scoreboard
@@ -797,6 +798,11 @@ SlashCmdList.QUEME = function(msg)
         QM:ShowProfile(name)
     elseif msg == "guild" then
         QM:TellGuild()
+    elseif msg:match("^invitemsg") then
+        local text = raw:match("^%S+%s+(.+)$")
+        if text then QM:SetInviteMessage(text); QM:Changed() end
+        QM:Print("Invite message: " .. (QM:InviteWhisperText() or "(none: invites go out without a whisper)"))
+        if not text then QM:Print("Change it with /qm invitemsg <text>, or /qm invitemsg reset. {bg} and {tip} are filled in.") end
     elseif msg == "bgdebug" then
         if QM.BT then QM.BT:DebugNodes() end
     elseif msg == "errors" or msg == "error" then

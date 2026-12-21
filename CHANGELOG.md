@@ -1,5 +1,11 @@
 # Que Me
 
+## v0.7.4
+### New
+- **Write your own invite message.** Options, Invite message: the whisper players without Que Me get when you invite them from chat or the Group Finder. `{bg}` becomes the battlegrounds you queue and `{tip}` your tip. A preview under the box shows exactly what gets sent. The Default button (or `/qm invitemsg reset`) puts the default back, and `/qm invitemsg <text>` sets it from chat.
+### Changed
+- **Shorter default invite message**, with Que Me as a small tag at the end instead of an ad: "Invited you to my Warsong Gulch group. I'll queue us, stay where you are. - Que Me". The tag is left off when your own message already says Que Me, or when "Mention Que Me" is off in Options.
+
 ## v0.7.3
 ### Fixed
 - **Clicking or shift-clicking a base timer didn't post to chat.** If the game refused the post, Que Me dropped it without a word. Now, when the game blocks addon chat (it can during a battleground), the callout goes into your chat box already set to battleground chat, so pressing Enter sends it. Timer rows also no longer start a drag when the mouse moves a little during a click, which ate the click. Move the bar with Options, Move bars, or by its top edge.
