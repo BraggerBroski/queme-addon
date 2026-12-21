@@ -120,9 +120,9 @@ function QM:OnChat(msg, sender, channelName, guid)
         }
     else
         local p = self.players[full]
-        if not p or p.source == "chat" then
+        if not p or (p.source == "chat" and p.status == "chat") then
             self.players[full] = {
-                since = p and p.since or time(),
+                since = p and p.since or time(), inviteNote = p and p.inviteNote,
                 name = full, source = "chat", bgs = mask, role = (lower:find("heal") or lower:find("хил") or lower:find("heil") or lower:find("soin") or lower:find("cura")) and "HEAL" or "?",
                 note = stripLinks(msg):sub(1, 120), status = "chat", time = time(),
             }
@@ -386,7 +386,7 @@ function QM:ReadGroupFinderResults(fresh)
                         self.players[full] = {
                             since = p and p.since or seenAt,
                             name = full, source = "lfg", bgs = mask, role = role or "?", status = "lfg",
-                            class = class, level = level,
+                            class = class, level = level, inviteNote = p and p.inviteNote,
                             note = ((info.name or "") .. " " .. (info.comment or "")):sub(1, 120), time = seenAt,
                         }
                         found = found + 1

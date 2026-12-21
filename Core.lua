@@ -428,9 +428,84 @@ function QM:Expire()
         if now - (e.time or 0) > ttl then self.listings[key] = nil; changed = true end
     end
     for key, p in pairs(self.players) do
-        if p.status ~= "invited" and now - (p.time or 0) > self.SEEK_TTL then self.players[key] = nil; changed = true end
+        if p.status == "invited" then
+            -- Already in my group (the roster can change while no one is watching),
+            -- or the invite ran out without an answer.
+            if self:InMyGroup(key) then p.status = "joined"; changed = true
+            elseif now - (p.invitedAt or p.time or 0) > self.INVITE_TTL then self:InviteFailed(p, "noanswer"); changed = true end
+        elseif now - (p.time or 0) > self.SEEK_TTL then self.players[key] = nil; changed = true end
     end
     if changed then self:Changed() end
+end
+
+------------------------------------------------------------------------
+-- Invites I sent: pending until they join, and cleared when they can't.
+------------------------------------------------------------------------
+QM.INVITE_TTL = 150   -- a group invite times out after two minutes
+
+function QM:InMyGroup(name)
+    local short = self:Short(name)
+    return self.Yes(UnitInParty and UnitInParty(short)) or self.Yes(UnitInRaid and UnitInRaid(short))
+end
+
+function QM:MarkInvited(p)
+    if p.status ~= "invited" and p.status ~= "joined" then p.before = p.status end
+    p.status = "invited"
+    p.inviteNote = nil
+    p.time = time()
+    p.invitedAt = time()
+end
+
+-- The invite didn't land: put them back where they were, with a note why.
+function QM:InviteFailed(p, why)
+    p.status = (p.before ~= "invited" and p.before ~= "joined" and p.before) or "available"
+    p.before = nil
+    p.invitedAt = nil
+    p.inviteNote = why
+    p.time = time()
+end
+
+-- Who a system message is about, from my invited players. The game names
+-- them short ("Ann" or "Ann Lee"), or with a realm.
+function QM:FindInvited(who)
+    if not who or who == "" then return end
+    local base = who:gsub("%-.*$", "")
+    for key, p in pairs(self.players) do
+        if p.status == "invited" then
+            local short = self:Short(key)
+            if short == who or short == base or key == who or key:gsub("%-.*$", "") == base then return key, p end
+        end
+    end
+end
+
+-- The game's own invite errors, in the client's language: "%s is already in a group." etc.
+local INVITE_ERRORS = {
+    { "ERR_ALREADY_IN_GROUP_S", "busy" },
+    { "ERR_DECLINE_GROUP_S", "declined" },
+    { "ERR_BAD_PLAYER_NAME_S", "offline" },
+    { "ERR_IGNORING_YOU_S", "declined" },
+}
+local inviteErrorPatterns
+local function toPattern(fmt)
+    -- Escape magic characters, then turn the escaped %s (or %1$s) into a capture.
+    local pat = fmt:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+    pat = pat:gsub("%%%%%d?%%?%$?s", "(.-)")
+    return "^" .. pat .. "$"
+end
+function QM:InviteErrorFor(msg)
+    if not inviteErrorPatterns then
+        inviteErrorPatterns = {}
+        for _, e in ipairs(INVITE_ERRORS) do
+            local fmt = _G[e[1]]
+            if type(fmt) == "string" and fmt:find("%%%d?%$?s") then
+                inviteErrorPatterns[#inviteErrorPatterns + 1] = { toPattern(fmt), e[2] }
+            end
+        end
+    end
+    for _, e in ipairs(inviteErrorPatterns) do
+        local who = msg:match(e[1])
+        if who then return who, e[2] end
+    end
 end
 
 ------------------------------------------------------------------------
@@ -539,8 +614,7 @@ function QM:AcceptPlayer(name)
         self:Print("Your group is already at the max you set (" .. self.db.hostMax .. ").")
         return
     end
-    p.status = "invited"
-    p.time = time()
+    self:MarkInvited(p)
     self:Whisper(name, self:Encode("ACCEPT", self.db.hostTip or 0, self:BGText(self.db.hostBGs, true)))
     self:ConvertToRaidIfNeeded()
     self:Invite(name)
@@ -589,20 +663,36 @@ function events:PLAYER_ENTERING_WORLD()
 end
 
 function events:GROUP_ROSTER_UPDATE()
-    if QM.hosting then
-        -- Players who made it into the group are no longer "waiting".
-        for name, p in pairs(QM.players) do
-            if p.status == "invited" and (QM.Yes(UnitInParty(QM:Short(name))) or QM.Yes(UnitInRaid(QM:Short(name)))) then
-                p.status = "joined"
-                if QM.CountGroupFormed then QM:CountGroupFormed() end
-            end
+    -- Players who made it into the group are no longer "waiting", whether or not
+    -- I've pressed Start queuing yet.
+    local joined = false
+    for name, p in pairs(QM.players) do
+        if p.status == "invited" and QM:InMyGroup(name) then
+            p.status = "joined"
+            joined = true
+            if QM.hosting and QM.CountGroupFormed then QM:CountGroupFormed() end
         end
+    end
+    if joined and not QM.hosting then QM:Changed() end
+    if QM.hosting then
         if QM.lastRosterBroadcast == nil or GetTime() - QM.lastRosterBroadcast > 5 then
             QM.lastRosterBroadcast = GetTime()
             QM:BroadcastListing(false)
         end
         QM:Changed()
     end
+end
+
+-- "Ann is already in a group.", "Ann declines your group invitation." and the
+-- like: that invite is over, so stop showing them as on their way.
+function events:CHAT_MSG_SYSTEM(msg)
+    if type(msg) ~= "string" or QM.IsSecret(msg) or not QM.players then return end
+    local who, why = QM:InviteErrorFor(msg)
+    if not who then return end
+    local key, p = QM:FindInvited(who)
+    if not p then return end
+    if QM:InMyGroup(key) then p.status = "joined" else QM:InviteFailed(p, why) end
+    QM:Changed()
 end
 
 function events:PARTY_INVITE_REQUEST(inviter)
