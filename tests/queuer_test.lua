@@ -111,4 +111,45 @@ assert(#order == 0, "no chat from a timer")
 A.env.SendChatMessage = realSend
 A.QM.channelWorks = true
 
+-- Invites that can't land stop showing as pending slots.
+_G.ERR_ALREADY_IN_GROUP_S = "%s is already in a group."  -- addon reads the game strings from _G
+_G.ERR_DECLINE_GROUP_S = "%s declines your group invitation."
+local inParty = {}
+A.env.UnitInParty = function(n) return inParty[n] or false end
+A.env.UnitInRaid = function() return false end
+A.env.C_PartyInfo = { InviteUnit = function() end }
+local sysmsg = function(m) A.QM.events.CHAT_MSG_SYSTEM(A.QM, m) end
+A.QM.players["Swampy Degen-Realm"] = { name = "Swampy Degen-Realm", source = "lfg", status = "lfg", time = A.env.time() }
+A.QM.players["Vin Tig-Realm"] = { name = "Vin Tig-Realm", source = "lfg", status = "lfg", time = A.env.time() }
+A.QM:InviteExternal("Swampy Degen-Realm")
+A.QM:InviteExternal("Vin Tig-Realm")
+assert(A.QM.players["Swampy Degen-Realm"].status == "invited")
+A.QM.Surnames = function() return false end
+sysmsg("Swampy Degen is already in a group.")
+local sw = A.QM.players["Swampy Degen-Realm"]
+assert(sw.status == "lfg" and sw.inviteNote == "busy", "already in a group clears the pending invite")
+sysmsg("Vin Tig declines your group invitation.")
+assert(A.QM.players["Vin Tig-Realm"].status == "lfg" and A.QM.players["Vin Tig-Realm"].inviteNote == "declined", "decline clears it")
+sysmsg("Someone Else is already in a group.")  -- not mine: ignored
+
+-- Already in my group: "already in a group" means joined, not failed.
+A.QM:InviteExternal("Vin Tig-Realm")
+inParty["Vin Tig"] = true
+sysmsg("Vin Tig is already in a group.")
+assert(A.QM.players["Vin Tig-Realm"].status == "joined", "already in my group counts as joined")
+
+-- Joining is noticed before Start queuing too.
+A.QM:StopHosting()
+A.QM:InviteExternal("Swampy Degen-Realm")
+inParty["Swampy Degen"] = true
+A.QM.events.GROUP_ROSTER_UPDATE(A.QM)
+assert(A.QM.players["Swampy Degen-Realm"].status == "joined", "joined without hosting")
+
+-- No answer: the invite runs out.
+A.QM.players["Cat Lee-Realm"] = { name = "Cat Lee-Realm", source = "addon", status = "available", time = A.env.time() }
+A.QM:AcceptPlayer("Cat Lee-Realm")
+H.advance(A.QM.INVITE_TTL + 20)
+A.QM:Expire()
+assert(A.QM.players["Cat Lee-Realm"].status == "available" and A.QM.players["Cat Lee-Realm"].inviteNote == "noanswer", "unanswered invite expires")
+
 print("QUEUER TESTS PASSED")

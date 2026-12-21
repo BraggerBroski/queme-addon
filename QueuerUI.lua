@@ -26,6 +26,11 @@ local SOURCE_TAG = {
     asked = { "Asked you", 1, 0.82, 0 },
     invited = { "Invited", 0.31, 0.71, 1 },
     joined = { "In group", 0.37, 0.88, 0.54 },
+    -- Why an invite didn't land.
+    busy = { "In a group", 0.9, 0.45, 0.35 },
+    declined = { "Declined", 0.9, 0.45, 0.35 },
+    noanswer = { "No answer", 0.67, 0.67, 0.67 },
+    offline = { "Not found", 0.67, 0.67, 0.67 },
 }
 
 ------------------------------------------------------------------------
@@ -576,7 +581,7 @@ local function fillHostRow(r, pl, i)
     SetWho(r, 30, pl, sub)
     SetBadges(r, pl.bgs, 262)
     SetTag(r, pl.status == "applied" and "asked" or pl.status == "invited" and "invited"
-        or pl.status == "joined" and "joined" or pl.source or "addon")
+        or pl.status == "joined" and "joined" or pl.inviteNote or pl.source or "addon")
     r.wait:SetText(pl.status == "joined" and "" or ago(pl.since or pl.time))
 
     local full = QM:GroupSize() >= (QM.db.hostMax or 5)
