@@ -49,7 +49,7 @@ The **BG Tools** tab has tools for inside the battleground:
 `/qm` open · `/qm host` · `/qm find` · `/qm board` · `/qm bg` · `/qm bgtest` · `/qm bgsetup` · `/qm bgrestore` · `/qm profile [name]` · `/qm stats` · `/qm scan` · `/qm stop` · `/qm status` · `/qm guild` · `/qm minimap`
 
 ## Tests
-`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. It stubs the game API, so it is not a substitute for testing in game.
+`lua5.1 tests/test.lua .` runs three simulated clients through a match, verification, catch-up, hide/unhide, ratings, awards and gear sharing. `lua5.1 tests/groupfinder_test.lua .` checks that delisted Group Finder players leave the list. It stubs the game API, so it is not a substitute for testing in game.
 
 ## Known limits
 - Forever's patch notes say addon messages in custom channels were being re-enabled in Update 1. If your server still blocks them, `/qm status` shows "text mode": button presses then send hidden tagged text instead, and whispers still carry requests and picks.
