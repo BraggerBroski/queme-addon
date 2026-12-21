@@ -96,17 +96,62 @@ function QM:RestoreBGSetup(quiet)
     return n
 end
 
+------------------------------------------------------------------------
+-- Tab targets enemy players only. While in a battleground, the keys you use
+-- for "Target nearest enemy" (Tab) and "Target previous enemy" are pointed at
+-- the players-only versions of those, so Tab skips pets, totems and guardians.
+-- These are temporary key bindings: your own bindings are never changed, and
+-- they go away when you leave the battleground or turn the option off.
+------------------------------------------------------------------------
+local bindOwner = CreateFrame("Frame")
+local TAB_SWAPS = {
+    { "TARGETNEARESTENEMY", "TARGETNEARESTENEMYPLAYER" },
+    { "TARGETPREVIOUSENEMY", "TARGETPREVIOUSENEMYPLAYER" },
+}
+
+local function inBG()
+    local _, instanceType = GetInstanceInfo()
+    return instanceType == "pvp"
+end
+
+-- Returns how many keys now target players only.
+function QM:UpdateTabTargeting()
+    if InCombatLockdown and InCombatLockdown() then
+        self.tabPending = true
+        return 0
+    end
+    self.tabPending = nil
+    if ClearOverrideBindings then ClearOverrideBindings(bindOwner) end
+    if not (self.db.tabPlayersOnly and inBG() and SetOverrideBinding and GetBindingKey) then
+        self.tabKeys = 0
+        return 0
+    end
+    local n = 0
+    for _, swap in ipairs(TAB_SWAPS) do
+        for _, key in ipairs({ GetBindingKey(swap[1]) }) do
+            if type(key) == "string" and key ~= "" then
+                SetOverrideBinding(bindOwner, false, key, swap[2])
+                n = n + 1
+            end
+        end
+    end
+    self.tabKeys = n
+    return n
+end
+
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:SetScript("OnEvent", function(_, event)
     if not QM.db then return end
     if event == "PLAYER_REGEN_ENABLED" then
+        if QM.tabPending then QM:UpdateTabTargeting() end
         local p = QM.bgSetupPending
         QM.bgSetupPending = nil
         if p == "apply" then QM:ApplyBGSetup(true) elseif p == "restore" then QM:RestoreBGSetup(true) end
         return
     end
+    QM:UpdateTabTargeting()
     local s = QM:BGSetupDB()
     if not s.auto then return end
     local _, instanceType = GetInstanceInfo()

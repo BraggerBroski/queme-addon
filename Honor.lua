@@ -1,0 +1,130 @@
+-- Que Me: honor and battleground marks. Your honor against the cap, what you've
+-- gained since logging in and per hour, honorable kills, and how many marks of
+-- each battleground you hold.
+local _, ns = ...
+local QM = ns.QM
+local P = QM.Plain
+
+QM.HONOR_CAP = 25000            -- Forever's honor cap (raised from 15,000 in October 2026)
+QM.MARKS = {
+    { key = "WSG", item = 20558, icon = "Interface\\Icons\\INV_Misc_Rune_07" },
+    { key = "AB", item = 20559, icon = "Interface\\Icons\\INV_Jewelry_Amulet_07" },
+    { key = "DI", item = 274895, icon = "Interface\\Icons\\INV_Misc_Rune_09" },
+    { key = "AV", item = 20560, icon = "Interface\\Icons\\INV_Jewelry_Necklace_21" },
+}
+
+-- 12345 -> "12,345"
+function QM:Commas(n)
+    local s = tostring(math.floor((tonumber(n) or 0) + 0.5))
+    local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (out:gsub("^,", ""):gsub("^%-,", "-"))
+end
+
+-- The honor currency: found by the game's own word for it (works in every
+-- language), else the older honor calls.
+local honorIndex
+function QM:ReadHonor()
+    local C = C_CurrencyInfo
+    if C and C.GetCurrencyListSize and C.GetCurrencyListInfo then
+        local want = {}
+        for _, w in ipairs({ HONOR, HONOR_POINTS, PVP_HONOR, "Honor" }) do
+            if type(w) == "string" and w ~= "" then want[w:lower()] = true end
+        end
+        local function check(i)
+            local info = C.GetCurrencyListInfo(i)
+            local name = info and P(info.name)
+            if type(name) == "string" and not info.isHeader and want[name:lower()] then
+                return tonumber(P(info.quantity)), tonumber(P(info.maxQuantity)), info.iconFileID
+            end
+        end
+        if honorIndex then
+            local q, m, icon = check(honorIndex)
+            if q then return q, m, icon end
+        end
+        for i = 1, (C.GetCurrencyListSize() or 0) do
+            local q, m, icon = check(i)
+            if q then honorIndex = i; return q, m, icon end
+        end
+    end
+    if GetHonorCurrency then
+        local h = tonumber(P(GetHonorCurrency()))
+        if h then return h end
+    end
+    if C and C.GetCurrencyInfo then
+        for _, id in ipairs({ 1901, 1792 }) do
+            local info = C.GetCurrencyInfo(id)
+            if info and P(info.name) and P(info.name) ~= "" and (P(info.quantity) or 0) > 0 then
+                return tonumber(P(info.quantity)), tonumber(P(info.maxQuantity)), info.iconFileID
+            end
+        end
+    end
+    return nil
+end
+
+-- Honor gained since login, counting only increases (spending doesn't undo it).
+local session = { gained = 0 }
+QM.honorSession = session
+
+function QM:UpdateHonor(now)
+    now = now or time()
+    local h = self:ReadHonor()
+    if not h then return end
+    if session.last == nil then
+        session.last, session.start = h, session.start or now
+    elseif h > session.last then
+        session.gained = session.gained + (h - session.last)
+    end
+    session.last = h
+    session.start = session.start or now
+end
+
+-- Everything the General tab shows.
+function QM:HonorInfo(now)
+    now = now or time()
+    local h, max, icon = self:ReadHonor()
+    local out = { honor = h, max = (max and max > 0) and max or self.HONOR_CAP, icon = icon, gained = session.gained }
+    local hours = session.start and (now - session.start) / 3600 or 0
+    out.perHour = hours >= 5 / 60 and math.floor(session.gained / hours + 0.5) or nil
+    if GetPVPSessionStats then
+        local ok, hk = pcall(GetPVPSessionStats)
+        out.hkToday = ok and tonumber(P(hk)) or nil
+    end
+    if GetPVPLifetimeStats then
+        local ok, hk = pcall(GetPVPLifetimeStats)
+        out.hkLife = ok and tonumber(P(hk)) or nil
+    end
+    return out
+end
+
+local function itemCount(id)
+    local f = (C_Item and C_Item.GetItemCount) or GetItemCount
+    if not f then return 0 end
+    local ok, n = pcall(f, id, true)
+    return ok and tonumber(P(n)) or 0
+end
+
+local function itemIcon(id)
+    local f = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+    if not f then return nil end
+    local ok, icon = pcall(f, id)
+    return ok and P(icon) or nil
+end
+
+-- Marks held (bags and bank), in battleground order.
+function QM:MarkCounts()
+    local out = {}
+    for _, m in ipairs(self.MARKS) do
+        out[#out + 1] = { key = m.key, item = m.item, count = itemCount(m.item), icon = itemIcon(m.item) or m.icon }
+    end
+    return out
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CURRENCY_DISPLAY_UPDATE", "HONOR_CURRENCY_UPDATE", "PLAYER_PVP_KILLS_CHANGED", "BAG_UPDATE_DELAYED" }) do
+    pcall(ev.RegisterEvent, ev, e)
+end
+ev:SetScript("OnEvent", function(_, event)
+    if not QM.db then return end
+    if event ~= "BAG_UPDATE_DELAYED" then QM:UpdateHonor() end
+    if QM.ui and QM.ui.tab == "general" and QM.RefreshUI then QM:RefreshUI() end
+end)

@@ -232,8 +232,71 @@ do
   env.UnitName = function(u) if u == "player" then return "Ann" end return secret() end
   assert(pcall(QM.ScanEnemies, QM, 201))
   assert(BT.ParseScore(secret()) == nil, "hidden score text")
+  -- A hidden unit (as a tooltip can report) has no name, and no error.
+  assert(QM:UnitFullName(secret()) == nil, "hidden unit")
   env.UnitExists = function() return false end
   env.issecretvalue = nil
+end
+
+-- Honor: found in the currency list by the game's word for it; session gain
+-- counts only increases.
+do
+  env.HONOR = "Honor"
+  local honor = 12000
+  env.C_CurrencyInfo = {
+    GetCurrencyListSize = function() return 3 end,
+    GetCurrencyListInfo = function(i)
+      if i == 1 then return { name = "PvP", isHeader = true } end
+      if i == 2 then return { name = "Other", quantity = 5 } end
+      return { name = "Honor", quantity = honor, maxQuantity = 25000, iconFileID = 123 }
+    end,
+  }
+  env.GetPVPSessionStats = function() return 7, 0 end
+  env.GetPVPLifetimeStats = function() return 1234, 0, 5 end
+  QM:UpdateHonor(1000)
+  honor = 12500; QM:UpdateHonor(1600)
+  honor = 12100; QM:UpdateHonor(1700)          -- spent 400
+  honor = 12300; QM:UpdateHonor(1800)
+  local Hn = QM:HonorInfo(1000 + 3600)
+  assert(Hn.honor == 12300 and Hn.max == 25000 and Hn.icon == 123)
+  assert(Hn.gained == 700 and Hn.perHour == 700, "gained " .. Hn.gained .. " per hour " .. tostring(Hn.perHour))
+  assert(Hn.hkToday == 7 and Hn.hkLife == 1234)
+  assert(QM:Commas(1234567) == "1,234,567" and QM:Commas(25000) == "25,000" and QM:Commas(999) == "999")
+  -- Marks, bags and bank.
+  local have = { [20558] = 12, [20559] = 30, [274895] = 3 }
+  env.C_Item = { GetItemCount = function(id, bank) assert(bank); return have[id] or 0 end, GetItemIconByID = function() return 77 end }
+  local mk = QM:MarkCounts()
+  assert(#mk == 4 and mk[1].count == 12 and mk[3].key == "DI" and mk[3].count == 3 and mk[4].count == 0 and mk[1].icon == 77)
+end
+
+-- Tab targets enemy players only, in battlegrounds only, never in combat.
+do
+  local over = {}
+  env.ClearOverrideBindings = function() for k in pairs(over) do over[k] = nil end end
+  env.SetOverrideBinding = function(_, _, key, action) over[key] = action end
+  env.GetBindingKey = function(a)
+    if a == "TARGETNEARESTENEMY" then return "TAB", "F1" end
+    if a == "TARGETPREVIOUSENEMY" then return "SHIFT-TAB" end
+  end
+  local inst = "pvp"
+  env.GetInstanceInfo = function() return "Warsong Gulch", inst, 0, "", 0, 0, false, 489 end
+  local fight = false
+  env.InCombatLockdown = function() return fight end
+  QM.db.tabPlayersOnly = true
+  assert(QM:UpdateTabTargeting() == 3)
+  assert(over.TAB == "TARGETNEARESTENEMYPLAYER" and over.F1 == "TARGETNEARESTENEMYPLAYER" and over["SHIFT-TAB"] == "TARGETPREVIOUSENEMYPLAYER")
+  inst = "none"
+  QM:UpdateTabTargeting()
+  assert(next(over) == nil, "cleared outside a battleground")
+  inst, fight = "pvp", true
+  QM:UpdateTabTargeting()
+  assert(next(over) == nil and QM.tabPending, "waits for combat to end")
+  fight = false
+  for _, f in ipairs(A.frames) do if f.events.PLAYER_REGEN_ENABLED and f.scripts.OnEvent then f.scripts.OnEvent(f, "PLAYER_REGEN_ENABLED") end end
+  assert(over.TAB == "TARGETNEARESTENEMYPLAYER", "applied after combat")
+  QM.db.tabPlayersOnly = false
+  QM:UpdateTabTargeting()
+  assert(next(over) == nil, "off")
 end
 
 -- Timer callouts: "Que Me: Stables will be captured by Horde in 0:42", to battleground chat.

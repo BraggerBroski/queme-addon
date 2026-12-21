@@ -1,5 +1,19 @@
 # Que Me
 
+## v0.5.4
+### New
+- **Honor tracker** on the General tab: your honor against the 25,000 cap (with a warning when you're capped), honor gained since you logged in and per hour, and honorable kills today and lifetime.
+- **Battleground marks** on the General tab: how many Warsong Gulch, Arathi Basin, Darkspear Islands and Alterac Valley marks you hold, bags and bank together. Hover one for the item.
+- **Tab targets enemy players only** (BG Tools, Battleground setup). In battlegrounds, the keys you use for Target Nearest Enemy (Tab) and Target Previous Enemy pick enemy players only, never a pet, totem or guardian. Your own key bindings aren't changed: it switches back when you leave the battleground or untick it. Off until you turn it on.
+
+### Changed
+- The Achievements card on the General tab is a little shorter to make room for Honor and marks.
+
+### Fixed
+- **Tooltip error: "bad argument #1 to 'UnitIsPlayer' … Secret values".** The game can hide which unit a tooltip is showing. Que Me's tooltip line now skips those. The right-click menu, gear inspect and player names got the same check.
+- **"Sync.lua:129: attempt to call a nil value".** Sending a whole scoreboard to other Que Me players (after a match, and when catching up on matches you missed) used a helper that was removed in v0.3.5, so it had failed since then. It works again, so leaderboards fill in faster.
+- **Scoreboard numbers the game still hides at the end of a match** are no longer recorded wrong. Que Me waits for them, and after 30 seconds records what it can read.
+
 ## v0.5.3
 ### Fixed
 - **Enemy frames didn't show, with a "secret number value" error.** During a match the game now hides some numbers from addons, like scoreboard damage and healing, and sometimes enemy health and names. Que Me tried to compare them, which stopped the enemy frames before they were drawn. BG Tools now skips anything the game hides: enemy frames show, health bars still fill when the game lets them (without the % text), and healers are marked from any time their healing could be read. Base timers, the win prediction and flag carriers got the same protection.

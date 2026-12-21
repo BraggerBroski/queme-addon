@@ -38,7 +38,11 @@ The **BG Tools** tab has tools for inside the battleground:
 - **Flag carriers** in Warsong Gulch and Darkspear Islands, and a countdown to enter a popped queue.
 - **Enemy frames**: one bar per enemy from the scoreboard. Click to target. Shows last seen health, healers, how many of your team target each enemy, who targets you and the flag carrier.
 - **Battleground setup**: one click for max nameplate distance, class colors, enemy totems and more. **Restore mine** puts yours back; it can also switch on and off as you enter and leave battlegrounds.
+- **Tab targets enemy players only**: in battlegrounds Tab skips pets, totems and guardians (optional, your bindings aren't changed).
 - **Show and move frames** (`/qm bgtest`) shows samples so you can place the frames.
+
+## Honor and marks
+The General tab shows your honor against the cap, honor gained this session and per hour, honorable kills, and your Warsong Gulch, Arathi Basin, Darkspear Islands and Alterac Valley marks (bags and bank).
 
 ## Sharing
 - Que Me never posts to chat on its own. Every message comes from a button you press or a command you type.

@@ -226,10 +226,33 @@ function QM:CaptureScoreboard()
     if SetBattlefieldScoreFaction then pcall(SetBattlefieldScoreFaction, nil) end
     local n = GetNumBattlefieldScores and GetNumBattlefieldScores() or 0
     if n < 2 then return end
+    -- Numbers the game still hides: wait for the next update rather than record
+    -- them wrong. If they stay hidden, record what can be read.
+    local P = self.Plain
+    local hidden = false
+    for i = 1, n do
+        local r = readRow(i)
+        if r then
+            for _, k in ipairs({ "n", "f", "kb", "hk", "d", "dmg", "heal" }) do
+                if self.IsSecret(r[k]) then hidden = true end
+            end
+        end
+    end
+    if hidden then
+        self.hiddenScoreTries = (self.hiddenScoreTries or 0) + 1
+        if self.hiddenScoreTries < 10 then
+            C_Timer.After(3, function() QM:CaptureScoreboard() end)
+            return
+        end
+    end
+    self.hiddenScoreTries = nil
     local rows = {}
     for i = 1, n do
         local r = readRow(i)
-        if r and r.n and r.n ~= "" then
+        if r then
+            for k, v in pairs(r) do r[k] = P(v) end
+        end
+        if r and type(r.n) == "string" and r.n ~= "" then
             r.n = self:NormName(r.n)
             r.kb, r.hk, r.d = math.floor(tonumber(r.kb) or 0), math.floor(tonumber(r.hk) or 0), math.floor(tonumber(r.d) or 0)
             r.dmg, r.heal = math.floor(tonumber(r.dmg) or 0), math.floor(tonumber(r.heal) or 0)
@@ -511,7 +534,7 @@ f:SetScript("OnEvent", function(_, event, ...)
     if not QM.S then return end
     if event == "PLAYER_ENTERING_WORLD" then
         local _, instanceType = GetInstanceInfo()
-        if instanceType ~= "pvp" then QM.capturedThisBG = nil end
+        if instanceType ~= "pvp" then QM.capturedThisBG = nil; QM.hiddenScoreTries = nil end
         QM:CheckWeekRollover()
     elseif event == "UPDATE_BATTLEFIELD_SCORE" or event == "PVP_MATCH_COMPLETE" then
         if not QM.capturedThisBG and GetBattlefieldWinner and GetBattlefieldWinner() ~= nil then

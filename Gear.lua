@@ -242,7 +242,7 @@ function QM:UnitForName(name)
     for i = 1, 4 do units[#units + 1] = "party" .. i end
     for i = 1, 40 do units[#units + 1] = "raid" .. i end
     for _, u in ipairs(units) do
-        if UnitExists and UnitExists(u) and UnitIsPlayer(u) then
+        if UnitExists and QM.Plain(UnitExists(u)) and QM.Plain(UnitIsPlayer(u)) then
             local full = QM:UnitFullName(u)
             if full and (full == QM:FullName(name) or QM:Short(full) == short) then
                 return u
