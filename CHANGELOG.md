@@ -1,5 +1,11 @@
 # Que Me
 
+## v0.7.2
+### Fixed
+- **Invites stuck as "waiting" in Be the Queuer.** When someone you invite is already in another group, declines, or never answers, Que Me now takes them out of Your Group's waiting slots and puts them back in the list with a tag saying why: "In a group", "Declined" or "No answer" (after about two minutes). It reads the game's own messages, so it works in every language.
+- If the player you invited is already in your group, or joins before you press Start queuing, they now show as in your group instead of waiting.
+- Posting again in chat no longer resets a player you've invited.
+
 ## v0.7.1
 ### Fixed
 - **"Interface action blocked" after a /reload while queuing.** Picking your queue group back up after a reload sent hidden text to the Que Me channel from a timer, which the game only allows from a click. It now waits for your next click.

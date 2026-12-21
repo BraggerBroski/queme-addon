@@ -44,7 +44,7 @@ end
 -- Queuer invites a player found in chat or the Group Finder (a button press).
 function QM:InviteExternal(name)
     local p = self.players[name]
-    if p then p.status = "invited"; p.time = time() end
+    if p then self:MarkInvited(p) end
     self:ConvertToRaidIfNeeded()
     self:Invite(name)
     local msg = self:InviteWhisperText()
