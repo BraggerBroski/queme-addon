@@ -3,6 +3,11 @@
 ## v1.0.2
 ### Fixed
 - **"attempt to perform arithmetic on a secret number value" from the chat settings window.** After joining its hidden channel, Que Me also took that channel out of each chat window, which changed data the game's own chat settings use. The game then blamed Que Me each time those settings refreshed. Que Me no longer touches your chat windows or the chat settings window; the channel stays hidden by a chat filter, as before.
+- **"attempt to perform arithmetic on field 'endAlpha'" from whisper tabs.** Opening the game's chat box from Que Me could make every whisper tab opened afterwards error as it faded. Que Me no longer opens the game's chat box.
+
+### Changed
+- The **W** (whisper) button opens a small Que Me window to type in, instead of the game's chat box.
+- When the game refuses a base timer callout, Que Me shows it ready to copy (Ctrl+C, then paste it in chat) instead of putting it in your chat box.
 
 ## v1.0.1
 ### Fixed

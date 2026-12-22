@@ -41,4 +41,42 @@ assert(joined == 2 and registered, "chat settings listen again even if joining f
 id, fail, registered = 0, false, false
 A.QM:JoinNetwork()
 assert(not registered, "doesn't turn the event on if it was off")
+
+-- The W button uses Que Me's own window, never the game's chat box.
+local function never() error("never open the game's chat box") end
+A.env.ChatFrame_SendTell, A.env.ChatFrame_OpenChat = never, never
+A.env.ChatFrameUtil = { OpenChat = never, SendTell = never }
+local boxes, create = {}, A.env.CreateFrame
+A.env.CreateFrame = function(kind, name)
+  local f = create(kind, name)
+  if kind == "EditBox" then
+    f.SetText = function(self, v) self.value = v end
+    f.GetText = function(self) return self.value end
+    boxes[#boxes + 1] = f
+  end
+  if name then A.env[name] = f; f.Hide = function(self) self.up = false end; f.Show = function(self) self.up = true end end
+  return f
+end
+A.QM:OpenWhisper("Bob")
+local win = A.env.QueMeWhisperWindow
+assert(win.up and boxes[1].value == "", "opens empty")
+A.QM:SendWhisperBox()
+assert(#A.sent == 0 and win.up, "an empty whisper isn't sent")
+boxes[1].value = " hi there "
+boxes[1].scripts.OnEnterPressed()
+assert(#A.sent == 1 and A.sent[1].msg == "hi there" and A.sent[1].chatType == "WHISPER" and A.sent[1].target == "Bob", "sent")
+assert(not win.up, "closes after sending")
+A.QM:OpenWhisper("Bob")
+boxes[1].value = "again"
+local send = A.env.SendChatMessage
+A.env.SendChatMessage = function() error("blocked") end
+boxes[1].scripts.OnEnterPressed()
+assert(win.up and boxes[1].value == "again", "a refused whisper keeps the text")
+A.env.SendChatMessage = send
+
+A.QM:OfferCopy("/i Que Me: Farm in 0:10")
+assert(A.env.QueMeCopyWindow.up and boxes[2].value == "/i Que Me: Farm in 0:10", "copy window")
+A.env.IsControlKeyDown = function() return true end
+boxes[2].scripts.OnKeyUp(boxes[2], "C")
+assert(not A.env.QueMeCopyWindow.up, "closes once copied")
 print("CHAT TESTS PASSED")

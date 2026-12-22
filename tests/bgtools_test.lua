@@ -363,19 +363,20 @@ assert(said[1] == "Que Me: Stables will be captured by Horde in 0:42" and said[2
 
 
 
--- The game refuses the send: the callout goes to the chat box instead.
+-- The game refuses the send: the callout is offered to copy instead.
 local opened
-env.ChatFrame_OpenChat = function(text) opened = text end
+env.ChatFrame_OpenChat = function() error("never open the game's chat box") end
+QM.OfferCopy = function(_, text) opened = text end
 env.SLASH_INSTANCE_CHAT1 = "/i"
 env.C_ChatInfo.SendChatMessage = function() error("blocked") end
 env.SendChatMessage = env.C_ChatInfo.SendChatMessage
-assert(BT.Announce("Farm will be captured in 0:10") == "box")
+assert(BT.Announce("Farm will be captured in 0:10") == "copy")
 assert(opened == "/i Que Me: Farm will be captured in 0:10", tostring(opened))
--- Chat lockdown: never tries to send, goes straight to the chat box.
+-- Chat lockdown: never tries to send, goes straight to the copy window.
 said, opened = nil, nil
 env.C_ChatInfo.SendChatMessage = function(msg, chat) said = { msg, chat } end
 env.C_ChatInfo.InChatMessagingLockdown = function() return true end
-assert(BT.Announce("Mine will be captured in 0:20") == "box" and said == nil and opened:find("^/i "))
+assert(BT.Announce("Mine will be captured in 0:20") == "copy" and said == nil and opened:find("^/i "))
 env.C_ChatInfo.InChatMessagingLockdown = function() return false end
 assert(BT.Announce("Mine will be captured in 0:20") == "INSTANCE_CHAT" and said[2] == "INSTANCE_CHAT")
 -- Not in a group: only you see it.
