@@ -250,3 +250,92 @@ function QM:ShowShare(title, text, guildOnly)
     end
     popup:Show()
 end
+
+------------------------------------------------------------------------
+-- Que Me's own text windows
+--
+-- Que Me never opens the game's chat box (ChatFrame_OpenChat, ChatFrame_SendTell).
+-- Doing that from an addon marks the game's "which chat box is active" value as
+-- touched by Que Me, and every whisper tab opened later then errors when it fades.
+------------------------------------------------------------------------
+local function buildInput(name)
+    local f = CreateFrame("Frame", name, UIParent, QM.BACKDROP_TEMPLATE)
+    QM:StyleWindow(f)
+    f:SetSize(440, 130)
+    f:SetPoint("CENTER", 0, 120)
+    f:SetFrameStrata("FULLSCREEN_DIALOG")
+    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving)
+    f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    f:SetClampedToScreen(true)
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -6, -6)
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    f.title:SetPoint("TOPLEFT", 22, -20)
+    f.edit = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+    f.edit:SetAutoFocus(false)
+    f.edit:SetHeight(20)
+    f.edit:SetPoint("TOPLEFT", 28, -50)
+    f.edit:SetMaxLetters(255)
+    f.edit:SetMaxBytes(256)   -- counts the end marker: 255 bytes of text
+    f.edit:SetScript("OnEscapePressed", function() f:Hide() end)
+    f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.note:SetPoint("TOPLEFT", 22, -84)
+    f.note:SetWidth(396)
+    f.note:SetJustifyH("LEFT")
+    f:Hide()
+    return f
+end
+
+local whisperBox
+function QM:SendWhisperBox()
+    local text = (whisperBox.edit:GetText() or ""):match("^%s*(.-)%s*$")
+    if text == "" then return false end
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not pcall(send, text, "WHISPER", nil, whisperBox.target) then
+        self:Print("The game didn't let Que Me send that whisper. Your text is still in the window.")
+        return false
+    end
+    whisperBox:Hide()
+    return true
+end
+
+-- The W buttons: type a whisper to someone.
+function QM:OpenWhisper(name)
+    if not whisperBox then
+        whisperBox = buildInput("QueMeWhisperWindow")
+        whisperBox.edit:SetWidth(300)
+        whisperBox.edit:SetScript("OnEnterPressed", function() QM:SendWhisperBox() end)
+        local b = makeButton(whisperBox, "Send", 76)
+        b:SetPoint("LEFT", whisperBox.edit, "RIGHT", 8, 0)
+        b:SetScript("OnClick", function() QM:SendWhisperBox() end)
+        whisperBox.note:SetText("Press Enter to send, Escape to close. Replies show in your chat as usual.")
+    end
+    whisperBox.target = self:Target(name)
+    whisperBox.title:SetText("Whisper " .. self:Short(name))
+    whisperBox.edit:SetText("")
+    whisperBox:Show()
+    whisperBox.edit:SetFocus()
+end
+
+-- Text the game won't let Que Me post itself: ready to copy into chat.
+local copyBox
+function QM:OfferCopy(text)
+    if not copyBox then
+        copyBox = buildInput("QueMeCopyWindow")
+        copyBox.edit:SetWidth(384)
+        copyBox.edit:SetScript("OnEnterPressed", function() copyBox:Hide() end)
+        -- Copied: get out of the way so Enter opens the chat box.
+        copyBox.edit:SetScript("OnKeyUp", function(_, key)
+            if key == "C" and ((IsControlKeyDown and IsControlKeyDown()) or (IsMetaKeyDown and IsMetaKeyDown())) then
+                copyBox:Hide()
+            end
+        end)
+        copyBox.title:SetText("Tell your team")
+        copyBox.note:SetText("The game didn't let Que Me post this. Press Ctrl+C, then Enter, Ctrl+V and Enter to post it yourself.")
+    end
+    copyBox.edit:SetText(text)
+    copyBox:Show()
+    copyBox.edit:SetFocus()
+    copyBox.edit:HighlightText()
+end

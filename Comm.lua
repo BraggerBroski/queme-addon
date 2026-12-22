@@ -35,18 +35,21 @@ end
 
 function QM:JoinNetwork()
     if not self:GetChannelId() then
-        if JoinTemporaryChannel then
-            JoinTemporaryChannel(self.CHANNEL)
-        else
-            JoinChannelByName(self.CHANNEL)
-        end
+        -- Changing channels can refresh the game's chat settings window on the spot,
+        -- inside our call. That marks the window's own data as touched by Que Me, and
+        -- it then errors on every later refresh. So it sits this one out: it refreshes
+        -- by itself on the next channel change and whenever it's opened.
+        local config = ChatConfigFrame
+        local paused = config and config.IsEventRegistered and config:IsEventRegistered("CHANNEL_UI_UPDATE")
+        if paused then config:UnregisterEvent("CHANNEL_UI_UPDATE") end
+        local ok, err = pcall(JoinTemporaryChannel or JoinChannelByName, self.CHANNEL)
+        if paused then config:RegisterEvent("CHANNEL_UI_UPDATE") end
+        if not ok then error(err, 0) end
     end
     C_Timer.After(2, function()
-        -- Keep the channel out of every chat window.
-        for i = 1, (NUM_CHAT_WINDOWS or 10) do
-            local frame = _G["ChatFrame" .. i]
-            if frame and ChatFrame_RemoveChannel then pcall(ChatFrame_RemoveChannel, frame, QM.CHANNEL) end
-        end
+        -- Never take the channel out of the chat windows with ChatFrame_RemoveChannel:
+        -- it edits the windows' own channel lists, which breaks the game's chat
+        -- settings window. The chat filters below keep the channel out of sight.
         if QM.StartStatsSync then QM:StartStatsSync() end
         if QM:GetChannelId() then
             QM:ProbeChannel()
