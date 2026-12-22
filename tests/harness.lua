@@ -92,7 +92,7 @@ local function newClient(name, realm, level, class, forever)
   env.GetTime = function() return clock end
   env.QueMeDB = nil
   local ns = {}
-  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Style.lua", "Comm.lua", "Spec.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Achievements.lua", "History.lua", "Profile.lua", "Group.lua", "Scanner.lua", "Share.lua", "BGTimers.lua", "Enemies.lua", "BGSetup.lua", "Honor.lua" }) do
+  for _, file in ipairs({ "Keywords.lua", "Core.lua", "Style.lua", "Comm.lua", "Spec.lua", "Stats.lua", "Sync.lua", "Gear.lua", "Achievements.lua", "History.lua", "Profile.lua", "Group.lua", "Scanner.lua", "Share.lua", "BGTimers.lua", "Premade.lua", "Enemies.lua", "BGSetup.lua", "Honor.lua" }) do
     local chunk = assert(loadfile(ROOT .. "/" .. file))
     setfenv(chunk, env)
     chunk("QueMe", ns)

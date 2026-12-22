@@ -205,6 +205,8 @@ local function Input(parent, w, numeric, get, set)
     return e
 end
 
+QM.Widgets = { Text = Text, Caption = Caption, Tip = Tip, PanelButton = PanelButton, Segmented = Segmented, Card = Card, Input = Input }
+
 local function ago(t)
     local s = time() - (t or time())
     if s < 60 then return "now" end

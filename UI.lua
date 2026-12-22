@@ -1023,6 +1023,7 @@ local TABS = {
     { "find", "Find a Queuer", "Interface\\Icons\\INV_BannerPVP_02", "Not at a battlemaster? Get queued by someone who is." },
     { "host", "Be the Queuer", "Interface\\Icons\\Ability_Warrior_BattleShout", "At a battlemaster? Pick who joins your queue group." },
     { "group", "My Group", "Interface\\Icons\\Ability_Warrior_RallyingCry", "Your group, the queue, and rating your teammates." },
+    { "sync", "Synced Queue", "Interface\\Icons\\Spell_Holy_PrayerOfSpirit", "Two groups, one battleground: queue together, then take it or drop it." },
     { "board", "Leaderboard", "Interface\\Icons\\INV_Misc_Coin_01", "This week's boards. Click a tile to see the whole board." },
     { "history", "History", "Interface\\Icons\\INV_Scroll_03", "Every battleground you've played. Click one to see its scoreboard." },
     { "achievements", "Achievements", "Interface\\Icons\\INV_Jewelry_Talisman_07", "Every achievement, with your progress. Each battleground has its own." },
@@ -1046,7 +1047,7 @@ function QM:ShowTab(name)
 end
 
 local SIDE_W = 176
-local TAB_H = 36
+local TAB_H = 32
 
 local function TabButton(parent, def, index)
     local b = CreateFrame("Button", nil, parent)
@@ -1180,6 +1181,7 @@ function QM:InitUI()
     QM:BuildFindPanel(ui.panels.find)
     QM:BuildHostPanel(ui.panels.host)
     QM:BuildGroupPanel(ui.panels.group)
+    QM:BuildSyncPanel(ui.panels.sync)
     BuildBoard(ui.panels.board)
     BuildHistory(ui.panels.history)
     QM:BuildAchievementsPanel(ui.panels.achievements)
@@ -1265,6 +1267,8 @@ function QM:RefreshUI()
         self:RefreshHostPanel()
     elseif ui.tab == "group" then
         self:RefreshGroupPanel()
+    elseif ui.tab == "sync" then
+        self:RefreshSyncPanel()
     elseif ui.tab == "history" then
         self:RefreshHistory()
     elseif ui.tab == "achievements" then
