@@ -351,7 +351,7 @@ do
   assert(next(over) == nil, "off")
 end
 
--- Timer callouts: "Que Me: Stables will be captured by Horde in 0:42", to battleground chat.
+-- Timer callouts: "Que Me: Stables will be captured by Horde in 0:42", to raid or battleground chat.
 assert(BT.TimerText("Stables", "H", 42) == "Stables will be captured by Horde in 0:42")
 assert(BT.TimerText("Farm", nil, 5) == "Farm will be captured in 0:05")
 local said
@@ -363,22 +363,36 @@ assert(said[1] == "Que Me: Stables will be captured by Horde in 0:42" and said[2
 
 
 
--- The game refuses the send: the callout is offered to copy instead.
-local opened
+-- Raid first: the group you queued with, in a raid of your own or the battleground's.
+env.LE_PARTY_CATEGORY_HOME = 1
+env.IsInRaid = function(cat) return cat == 1 end
+env.IsInGroup = function(cat) return cat == 1 or cat == 2 end
+said = nil
+assert(BT.Announce("Farm will be captured in 0:10") == "RAID" and said[2] == "RAID")
+env.IsInRaid = function(cat) return cat == 2 end            -- only the battleground raid
+env.IsInGroup = function(cat) return cat == 2 end
+assert(BT.Announce("Farm will be captured in 0:10") == "RAID")
+env.IsInRaid = function() return false end
+assert(BT.Announce("Farm will be captured in 0:10") == "INSTANCE_CHAT")
+
+-- The game refuses the send: no window, no chat box, one line in your own chat.
+local copied, printed = nil, 0
 env.ChatFrame_OpenChat = function() error("never open the game's chat box") end
-QM.OfferCopy = function(_, text) opened = text end
-env.SLASH_INSTANCE_CHAT1 = "/i"
+QM.OfferCopy = function(_, text) copied = text end
+local realPrint = QM.Print
+QM.Print = function(self, msg) printed = printed + 1 end
 env.C_ChatInfo.SendChatMessage = function() error("blocked") end
 env.SendChatMessage = env.C_ChatInfo.SendChatMessage
-assert(BT.Announce("Farm will be captured in 0:10") == "copy")
-assert(opened == "/i Que Me: Farm will be captured in 0:10", tostring(opened))
--- Chat lockdown: never tries to send, goes straight to the copy window.
-said, opened = nil, nil
+BT.refusedNoted = nil
+assert(BT.Announce("Farm will be captured in 0:10") == "refused")
+assert(BT.Announce("Farm will be captured in 0:09") == "refused")
+assert(copied == nil and printed == 1, "said once, no copy window")
+-- Chat lockdown reported: the click still tries to post.
+said = nil
 env.C_ChatInfo.SendChatMessage = function(msg, chat) said = { msg, chat } end
 env.C_ChatInfo.InChatMessagingLockdown = function() return true end
-assert(BT.Announce("Mine will be captured in 0:20") == "copy" and said == nil and opened:find("^/i "))
-env.C_ChatInfo.InChatMessagingLockdown = function() return false end
 assert(BT.Announce("Mine will be captured in 0:20") == "INSTANCE_CHAT" and said[2] == "INSTANCE_CHAT")
+QM.Print = realPrint
 -- Not in a group: only you see it.
 env.IsInGroup = function() return false end
 assert(BT.Announce("x") == "local")
@@ -428,5 +442,38 @@ assert(#at == 1 and at[1].name == "Stables" and at[1].side == "A", "timer follow
 local count = 0
 for _ in pairs(BT.nodes) do count = count + 1 end
 assert(count == 2, "two bases followed, not one per marker: " .. count)
+
+-- Flag carriers: a secure row that targets them, set out of combat.
+BT:Reset("WSG")
+QM:ReadBGRoster({
+    { n = "Ann Lee", c = "PRIEST", f = 1 }, { n = "Kael Morrow", c = "MAGE", f = 0 },
+}, "A")
+local combat = false
+env.InCombatLockdown = function() return combat end
+QM.db.bgTimers = true
+BT:FlagEvent(QM.BGRosterByKey.kael, 5000)               -- Kael (Horde) has the Alliance flag
+QM:RefreshCarriers(5003)
+local cf = QM.carrierFrame
+local row = cf.rows[2]
+assert(row.macro == "/targetexact Kael Morrow", tostring(row.macro))
+assert(row.who == "Kael Morrow" and row.say == "Kael Morrow has the flag (0:03)", tostring(row.say))
+assert(cf.rows[1].macro == "" and cf.rows[1].who == nil, "no Alliance carrier")
+-- In combat the target waits; the name still updates.
+combat = true
+BT:FlagEvent(QM.BGRosterByKey.kael, 5010)               -- dropped
+BT:FlagEvent(QM.BGRosterByKey.ann, 5030)                -- Ann (Alliance) picks up the Horde flag
+QM:RefreshCarriers(5031)
+assert(cf.rows[1].stale and cf.rows[1].who == "Ann Lee", "Ann shown, target after combat")
+assert(cf.rows[1].macro == "", "attribute untouched in combat")
+combat = false
+for _, f in ipairs(A.frames) do
+    if f.events.PLAYER_REGEN_ENABLED and f.scripts.OnEvent then f.scripts.OnEvent(f, "PLAYER_REGEN_ENABLED") end
+end
+assert(cf.rows[1].macro:find("Ann Lee") and not cf.rows[1].stale, "set after combat")
+-- Carriers are no longer rows on the timer bar.
+QM:RefreshBGBar(5013)
+for _, r in ipairs(QM.bgBar and QM.bgBar.rows or {}) do
+    assert(not (r.say and tostring(type(r.say) == "function" and r.say() or r.say):find("has the flag")), "no carrier on the bar")
+end
 
 print("BG TOOLS TESTS PASSED")

@@ -1,5 +1,10 @@
 # Que Me
 
+## v1.1.1
+### Changed
+- **Click a flag carrier to target them.** Flag carriers now have their own two rows (Alliance carrier, Horde carrier) that target the player when clicked, the same way the enemy frames do. Shift-click one to tell your raid who has the flag. The game doesn't let addons change who a click targets during combat, so if the carrier changes while you're fighting, the row says "(after combat)" until your combat ends. Move the rows with Options, Move bars.
+- **Shift-click a base timer to post it straight to raid chat.** No window pops up any more. Callouts go to your raid (or party), and to battleground chat only when you're not in a group of your own. Que Me now always tries to post on your click, even when the game says chat is restricted. If the game still refuses, you get one line in your own chat and nothing else.
+
 ## v1.1.0
 ### New
 - **Synced Queue: two groups, one battleground.** On the new Synced Queue tab the two party leaders link up (type a name or use your target; if you name someone who isn't the leader, Que Me asks their leader). Both press I'm ready, a countdown starts for both, and you queue at the same moment.
