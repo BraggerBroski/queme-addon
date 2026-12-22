@@ -492,7 +492,7 @@ function BT:Tick()
     if not QM.db then return end
     local t = now()
     local bg = QM.CurrentBGKey and QM:CurrentBGKey()
-    if bg ~= self.bg then self:Reset(bg) end
+    if bg ~= self.bg then self:Reset(bg); BT.refusedNoted = nil end
     if bg then
         -- A value the game hides must not stop the timers or the bar.
         if QM.db.bgTimers then
@@ -508,6 +508,7 @@ function BT:Tick()
         end
     end
     if QM.RefreshBGBar then QM:RefreshBGBar(t) end
+    if QM.RefreshCarriers then QM:RefreshCarriers(t) end
 end
 
 local ev = CreateFrame("Frame")
@@ -519,11 +520,11 @@ pcall(ev.RegisterEvent, ev, "ADDON_ACTION_BLOCKED")
 ev:SetScript("OnEvent", QM.Safe("bg timers", function(_, event, msg, fn)
     if not QM.db then return end
     if event == "ADDON_ACTION_BLOCKED" then
-        -- A timer callout the game refused: offer it to copy instead.
+        -- A timer callout the game refused: say so once, quietly.
         local c = BT.lastCallout
         if msg == "QueMe" and c and now() - c.t < 2 and type(fn) == "string" and fn:find("ChatMessage") then
             BT.lastCallout = nil
-            BT.OfferCopy(c.text, c.slash)
+            BT.CalloutRefused()
         end
         return
     end
@@ -575,13 +576,17 @@ function BT.PlaceFrame(frame, key, dp, dx, dy)
     if p then frame:SetPoint(p[1], UIParent, p[2], p[3], p[4]) else frame:SetPoint(dp, UIParent, dp, dx, dy) end
 end
 
--- Where a callout goes: battleground chat reaches the whole team; outside one,
--- raid or party. Returns the chat type and the slash command that opens it.
+-- Where a callout goes: your raid (or party) first, so it reaches the group you
+-- queued with; battleground chat only when you have no group of your own.
 function BT.CalloutChat()
-    local inBG = IsInGroup and LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
-    if inBG then return "INSTANCE_CHAT", SLASH_INSTANCE_CHAT1 or "/i" end
-    if IsInRaid and IsInRaid() then return "RAID", SLASH_RAID1 or "/ra" end
-    if IsInGroup and IsInGroup() then return "PARTY", SLASH_PARTY1 or "/p" end
+    local home = LE_PARTY_CATEGORY_HOME
+    if IsInRaid and IsInRaid(home) then return "RAID" end
+    if IsInGroup and IsInGroup(home) then return "PARTY" end
+    local inst = LE_PARTY_CATEGORY_INSTANCE
+    if inst and IsInGroup and IsInGroup(inst) then
+        if IsInRaid and IsInRaid(inst) then return "RAID" end
+        return "INSTANCE_CHAT"
+    end
     return nil
 end
 
@@ -601,22 +606,26 @@ function BT.ChatLocked()
     return false
 end
 
--- The game won't let Que Me post the callout: show it ready to copy into chat.
-function BT.OfferCopy(text, slash)
-    QM:OfferCopy((slash and (slash .. " ") or "") .. text)
+-- The game refused a callout: say so once per battleground, in your own chat
+-- only. No window, nothing typed into the chat box.
+function BT.CalloutRefused()
+    if BT.refusedNoted then return end
+    BT.refusedNoted = true
+    QM:Print("The game didn't let Que Me post that callout here. Que Me will keep trying on each click.")
 end
 
--- Tell my team about a timer. Only ever from a click, which the game allows.
+-- Tell my team about a timer. Only ever from a click, which the game allows: the
+-- post is always tried, even while the game reports chat restrictions, because
+-- group chat from a click can still go through.
 local function announce(text)
     text = "Que Me: " .. text
-    local chat, slash = BT.CalloutChat()
+    local chat = BT.CalloutChat()
     if not chat then QM:Print(text); return "local" end
-    if BT.ChatLocked() then BT.OfferCopy(text, slash); return "copy" end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    BT.lastCallout = { text = text, slash = slash, t = now() }
+    BT.lastCallout = { text = text, t = now() }
     local ok = pcall(send, text, chat)
-    if not ok and chat == "INSTANCE_CHAT" then ok = pcall(send, text, "RAID") end
-    if not ok then BT.lastCallout = nil; BT.OfferCopy(text, slash); return "copy" end
+    if not ok and chat == "RAID" then chat = "INSTANCE_CHAT"; ok = pcall(send, text, chat) end
+    if not ok then BT.lastCallout = nil; BT.CalloutRefused(); return "refused" end
     return chat
 end
 BT.Announce = announce
@@ -662,7 +671,7 @@ local function makeRow(parent, i)
         if not self.say then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(self.text:GetText() or "")
-        GameTooltip:AddLine("Click (or shift-click) to tell your team in battleground chat.", 1, 1, 1)
+        GameTooltip:AddLine("Shift-click (or click) to tell your raid.", 1, 1, 1)
         GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -701,7 +710,6 @@ local function previewItems(t)
         { text = "Stables", side = "H", left = 41 - (t % 60), dur = 60, icon = "Interface\\Icons\\Ability_Mount_RidingHorse",
           sample = true, say = BT.TimerText("Stables", "H", math.max(0, 41 - (t % 60))) },
         { text = "Lumber Mill", side = "A", left = 57 - (t % 60), dur = 60, icon = "Interface\\Icons\\INV_TradeskillItem_03" },
-        { text = "Flag: Their carrier", side = "H", elapsed = t % 90, icon = "Interface\\Icons\\INV_BannerPVP_01" },
     }
     for _, it in ipairs(items) do if it.left then it.left = math.max(0, it.left) end end
     return items, "|cff4d8cffAlliance wins in 4:12|r", "Final 2000 – 1630 · hold 3 to win"
@@ -725,16 +733,6 @@ function QM:RefreshBGBar(t)
                         local left = n and n.start and math.max(0, n.dur - (now() - n.start)) or tm.left
                         return BT.TimerText(tm.name, n and n.side or tm.side, left)
                     end }
-            end
-        end
-        if inBG and (db.bgTimers or db.bgEnemies) then
-            for key, c in pairs(BT.carriers) do
-                local p = self.BGRosterByKey and self.BGRosterByKey[key]
-                local nm = p and self:ClassColor(p.class, p.short) or key
-                local plain = p and p.short or key
-                items[#items + 1] = { text = "Flag: " .. nm, side = c.side, elapsed = t - c.t,
-                    say = string.format("%s has the flag (%s)", plain, fmt(t - c.t)),
-                    icon = "Interface\\Icons\\INV_BannerPVP_0" .. (c.side == "A" and "2" or "1") }
             end
         end
         if db.bgQueuePop then
@@ -813,4 +811,165 @@ function QM:ResetBGPositions()
     self.db.bgPos = {}
     if self.bgBar then BT.PlaceFrame(self.bgBar, "bar", "TOP", 0, -120) end
     if self.enemyFrame then BT.PlaceFrame(self.enemyFrame, "enemies", "RIGHT", -220, 60) end
+    if self.carrierFrame and not (InCombatLockdown and InCombatLockdown()) then
+        BT.PlaceFrame(self.carrierFrame, "carriers", "TOP", 0, -74)
+    end
 end
+
+------------------------------------------------------------------------
+-- Flag carriers: click to target
+--
+-- One row per flag being carried. Targeting needs the game's secure buttons, and
+-- those can't be changed in combat, so who a row targets is set out of combat
+-- (straight away when possible, else as soon as combat ends). The row's name and
+-- time update any time.
+------------------------------------------------------------------------
+local CARRIER_SIDES = { "A", "H" }      -- row 1: an Alliance player has a flag; row 2: a Horde player
+local carrierPending
+
+local function inCombat() return InCombatLockdown and InCombatLockdown() and true or false end
+
+-- The macro that targets a carrier: full name, then the short one.
+function BT.TargetMacro(p)
+    if not p or not p.name then return "" end
+    local m = "/targetexact " .. p.name
+    if p.short and p.short ~= p.name then m = m .. "\n/targetexact " .. p.short end
+    return m
+end
+
+function QM:BuildCarrierFrame()
+    if self.carrierFrame then return self.carrierFrame end
+    if inCombat() then return nil end
+    local f = CreateFrame("Frame", "QueMeCarriers", UIParent)
+    f:SetSize(BAR_W, 2 * (ROW_H + 2) + 2)
+    f:SetFrameStrata("MEDIUM")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    BT.PlaceFrame(f, "carriers", "TOP", 0, -74)
+    f.rows = {}
+    for i, side in ipairs(CARRIER_SIDES) do
+        local r = CreateFrame("Button", "QueMeCarrier" .. i, f, "SecureActionButtonTemplate")
+        r:SetSize(BAR_W - 12, ROW_H)
+        r:SetPoint("TOPLEFT", 6, -1 - (i - 1) * (ROW_H + 2))
+        r:RegisterForClicks("AnyUp", "AnyDown")
+        r:SetAttribute("type1", "macro")
+        r:SetAttribute("macrotext1", "")
+        r:SetAttribute("shift-type1", "none")        -- shift-click calls them out instead
+        r:RegisterForDrag("LeftButton")
+        r:SetScript("OnDragStart", function()
+            if not QM.db.bgLocked and not inCombat() then f:StartMoving() end
+        end)
+        r:SetScript("OnDragStop", function() f:StopMovingOrSizing(); savePos(f, "carriers") end)
+        r.bg = r:CreateTexture(nil, "BACKGROUND")
+        r.bg:SetAllPoints()
+        r.bg:SetColorTexture(0, 0, 0, 0.55)
+        r.bar = CreateFrame("StatusBar", nil, r)
+        r.bar:SetAllPoints()
+        r.bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+        r.bar:SetMinMaxValues(0, 1)
+        r.bar:SetValue(1)
+        local c = SIDE_COLOR[side]
+        r.bar:SetStatusBarColor(c[1], c[2], c[3], 0.7)
+        r.icon = r.bar:CreateTexture(nil, "OVERLAY")
+        r.icon:SetSize(ROW_H - 2, ROW_H - 2)
+        r.icon:SetPoint("LEFT", 2, 0)
+        r.icon:SetTexture("Interface\\Icons\\INV_BannerPVP_0" .. (side == "A" and "1" or "2"))
+        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        r.text = r.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.text:SetPoint("LEFT", r.icon, "RIGHT", 4, 0)
+        r.text:SetPoint("RIGHT", -40, 0)
+        r.text:SetJustifyH("LEFT")
+        r.text:SetWordWrap(false)
+        r.time = r.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.time:SetPoint("RIGHT", -4, 0)
+        r:HookScript("OnClick", function(self, _, down)
+            if down or not (IsShiftKeyDown and IsShiftKeyDown()) or not self.say then return end
+            if self.sample then QM:Print("Sample, only you see it: Que Me: " .. self.say) else announce(self.say) end
+        end)
+        r:SetScript("OnEnter", function(self)
+            if not self.who then return end
+            GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+            GameTooltip:SetText(self.text:GetText() or "")
+            if self.stale then
+                GameTooltip:AddLine("Click targets them once you're out of combat.", 1, 0.5, 0.25)
+            else
+                GameTooltip:AddLine("Click to target. Shift-click to tell your raid.", 1, 1, 1)
+            end
+            GameTooltip:Show()
+        end)
+        r:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        r:SetAlpha(0)
+        f.rows[i] = r
+    end
+    f:Hide()
+    self.carrierFrame = f
+    return f
+end
+
+-- Who carries a flag now, by row: { [1] = roster entry or {name}, [2] = ... }.
+function BT:CarrierRows(t)
+    local rows = {}
+    if BT.preview then
+        rows[2] = { p = { name = "Their carrier", short = "Their carrier" }, t = t - (t % 90), sample = true }
+        return rows
+    end
+    for key, c in pairs(self.carriers) do
+        local i = c.side == "A" and 1 or 2
+        local p = QM.BGRosterByKey and QM.BGRosterByKey[key]
+        rows[i] = { p = p or { name = key, short = key }, t = c.t }
+    end
+    return rows
+end
+
+function QM:RefreshCarriers(t)
+    t = t or now()
+    local want = (BT.bg == "WSG" or BT.bg == "DI" or BT.preview) and (self.db.bgTimers or self.db.bgEnemies or BT.preview)
+    local f = self.carrierFrame
+    if not want then
+        if f and f:IsShown() then
+            if inCombat() then carrierPending = true else f:Hide() end
+        end
+        return
+    end
+    f = f or self:BuildCarrierFrame()
+    if not f then carrierPending = true; return end
+    local combat = inCombat()
+    if not f:IsShown() then
+        if combat then carrierPending = true else f:Show() end
+    end
+    local rows = BT:CarrierRows(t)
+    for i, r in ipairs(f.rows) do
+        local e = rows[i]
+        local macro = e and not e.sample and BT.TargetMacro(e.p) or ""
+        if r.macro ~= macro then
+            if combat then
+                carrierPending = true
+                r.stale = true
+            else
+                r:SetAttribute("macrotext1", macro)
+                r.macro, r.stale = macro, nil
+            end
+        end
+        if e then
+            local p = e.p
+            local nm = p.class and self:ClassColor(p.class, p.short or p.name) or (p.short or p.name)
+            r.text:SetText("Flag: " .. nm .. (r.stale and " |cffff8040(after combat)|r" or ""))
+            r.time:SetText(fmt(t - (e.t or t)))
+            r.say = string.format("%s has the flag (%s)", p.short or p.name, fmt(t - (e.t or t)))
+            r.who, r.sample = p.name, e.sample
+            r:SetAlpha(1)
+        else
+            r.who, r.say, r.sample = nil, nil, nil
+            r:SetAlpha(0)
+        end
+    end
+end
+
+local carrierEv = CreateFrame("Frame")
+pcall(carrierEv.RegisterEvent, carrierEv, "PLAYER_REGEN_ENABLED")
+carrierEv:SetScript("OnEvent", QM.Safe("flag carriers", function()
+    if carrierPending and QM.db then
+        carrierPending = nil
+        QM:RefreshCarriers()
+    end
+end))
