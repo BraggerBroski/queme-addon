@@ -133,6 +133,7 @@ end
 -- Receiving
 ------------------------------------------------------------------------
 local handlers = {}
+QM.commHandlers = handlers        -- Premade.lua adds its own
 
 local function sameSide(faction, bracket)
     if faction and faction ~= "" and faction ~= UnitFactionGroup("player") then return false end

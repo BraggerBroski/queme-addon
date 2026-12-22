@@ -56,6 +56,8 @@ local defaults = {
     enemyHealers = true,        -- healer marks
     enemyPerCol = 15,
     bgLocked = false,
+    syncBG = "WSG",             -- synced queue: battleground and how close two pops must be
+    syncWindow = 3,
     bgPos = {},
     bgSetup = { auto = false },
     tabPlayersOnly = false,     -- Tab skips pets and totems in battlegrounds
@@ -784,6 +786,8 @@ SlashCmdList.QUEME = function(msg)
         QM:ShowUI("history")
     elseif msg == "group" then
         QM:ShowUI("group")
+    elseif msg == "sync" or msg:match("^sync%s") then
+        QM.Premade:Command(raw:sub(5))
     elseif msg == "bg" or msg == "tools" then
         QM:ShowUI("bgtools")
     elseif msg == "bgtest" or msg == "move" then

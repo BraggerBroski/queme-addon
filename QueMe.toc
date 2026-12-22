@@ -22,9 +22,11 @@ Group.lua
 Scanner.lua
 Share.lua
 BGTimers.lua
+Premade.lua
 Enemies.lua
 BGSetup.lua
 Honor.lua
 QueuerUI.lua
+PremadeUI.lua
 AchievementsUI.lua
 UI.lua

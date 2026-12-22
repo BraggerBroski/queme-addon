@@ -17,6 +17,13 @@ Lets players who can't stand at a battlemaster get queued by someone who can.
 - Your role is set from your talents (the tree with the most points); pick the other one if you play it anyway. Choose your battlegrounds, then **Sign me up**.
 - Queuers show in the list with their BGs, bracket, group size and tip. **Ask spot** sends a request; when picked you get an alert (with the tip, if any) and the invite is accepted for you.
 
+## Synced queue (two groups, one battleground)
+- **Synced Queue** tab, or `/qm sync <leader's name>`: links the two party leaders by addon whisper. `/qm sync go` starts the countdown and `/qm sync stop` ends the link.
+- When a queue pops, both groups get TAKE IT (both popped within 3 seconds, adjustable) or DROP IT. The leader who sent the invite makes the call for both groups; leaders pass it to their party in a group addon message.
+- The Forever client gives addons no battleground instance number for a popped queue, so this is a judgement from timing. Two groups can pop together for different battlegrounds. After you enter, Que Me looks for the other leader on your team.
+- Que Me never joins, enters or leaves a queue. Those stay clicks on the game's own buttons.
+- `lua5.1 tests/premade_test.lua .` runs two leaders and two members through linking, the countdown and every take/drop case.
+
 ## Where listings come from
 - **Que Me users**: a hidden `QueMeNet` channel, whispers and guild. All are realm-wide, so they work across layers.
 - **Group Finder**: battleground listings (and any listing whose title or comment mentions a BG), with the language filter set to every language. Que Me searches on its own, at most every 30 seconds, when you open or click around Find a Queuer and Be the Queuer (the game only allows a search right after a click). Press **Refresh** to search now, or search in the Group Finder yourself and Que Me reads the results.

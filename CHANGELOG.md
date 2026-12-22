@@ -1,5 +1,12 @@
 # Que Me
 
+## v1.1.0
+### New
+- **Synced Queue: two groups, one battleground.** On the new Synced Queue tab the two party leaders link up (type a name or use your target; if you name someone who isn't the leader, Que Me asks their leader). Both press I'm ready, a countdown starts for both, and you queue at the same moment.
+- **Take it or drop it.** When a queue pops, Que Me compares it with the other group's and tells everyone in both groups TAKE IT or DROP IT, with a banner, a sound and the reason. Players without Que Me don't see the banner, so the leader gets a Tell party button.
+- The game doesn't show which battleground a queue is for, so the call goes by how close together the two queues popped (3 seconds, or set it to 2, 5 or 10). Once you're in, Que Me tells you whether the other group is on your team.
+- New commands: `/qm sync`, `/qm sync <leader's name>`, `/qm sync go` and `/qm sync stop`.
+
 ## v1.0.1
 ### Fixed
 - **Still no base timers in Arathi Basin.** On WoW Forever each Arathi Basin base swaps its map marker for a new one every time it is assaulted or taken, so Que Me saw a brand-new base instead of a change and never started a countdown. Bases are now followed by name (or by where they are on the map), so assaults start a timer again.
