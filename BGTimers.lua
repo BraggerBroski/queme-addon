@@ -519,11 +519,11 @@ pcall(ev.RegisterEvent, ev, "ADDON_ACTION_BLOCKED")
 ev:SetScript("OnEvent", QM.Safe("bg timers", function(_, event, msg, fn)
     if not QM.db then return end
     if event == "ADDON_ACTION_BLOCKED" then
-        -- A timer callout the game refused: offer it in the chat box instead.
+        -- A timer callout the game refused: offer it to copy instead.
         local c = BT.lastCallout
         if msg == "QueMe" and c and now() - c.t < 2 and type(fn) == "string" and fn:find("ChatMessage") then
             BT.lastCallout = nil
-            BT.OfferInChatBox(c.text, c.slash)
+            BT.OfferCopy(c.text, c.slash)
         end
         return
     end
@@ -601,17 +601,9 @@ function BT.ChatLocked()
     return false
 end
 
--- Put the callout in the chat box, ready to send with Enter. Typing into your
--- own chat box is always allowed, so this works when the game blocks the send.
-function BT.OfferInChatBox(text, slash)
-    local open = (ChatFrameUtil and ChatFrameUtil.OpenChat) or ChatFrame_OpenChat
-    if not open then QM:Print(text); return false end
-    open((slash and (slash .. " ") or "") .. text)
-    if not BT.offerHinted then
-        BT.offerHinted = true
-        QM:Print("The game didn't let Que Me post this, so it's in your chat box: press Enter to send it.")
-    end
-    return true
+-- The game won't let Que Me post the callout: show it ready to copy into chat.
+function BT.OfferCopy(text, slash)
+    QM:OfferCopy((slash and (slash .. " ") or "") .. text)
 end
 
 -- Tell my team about a timer. Only ever from a click, which the game allows.
@@ -619,12 +611,12 @@ local function announce(text)
     text = "Que Me: " .. text
     local chat, slash = BT.CalloutChat()
     if not chat then QM:Print(text); return "local" end
-    if BT.ChatLocked() then BT.OfferInChatBox(text, slash); return "box" end
+    if BT.ChatLocked() then BT.OfferCopy(text, slash); return "copy" end
     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
     BT.lastCallout = { text = text, slash = slash, t = now() }
     local ok = pcall(send, text, chat)
     if not ok and chat == "INSTANCE_CHAT" then ok = pcall(send, text, "RAID") end
-    if not ok then BT.lastCallout = nil; BT.OfferInChatBox(text, slash); return "box" end
+    if not ok then BT.lastCallout = nil; BT.OfferCopy(text, slash); return "copy" end
     return chat
 end
 BT.Announce = announce

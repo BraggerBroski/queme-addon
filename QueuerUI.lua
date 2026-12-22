@@ -594,7 +594,7 @@ local function fillHostRow(r, pl, i)
     elseif pl.source == "lfg" or pl.source == "chat" then
         setBtn(r.btn1, "Invite", function() QM:InviteExternal(name) end, not full,
             "Invite", "Whispers them first, so they know who you are, then invites them.")
-        setBtn(r.btn2, "W", function() ChatFrame_SendTell(QM:Target(name)) end, true, "Whisper", "Open a whisper to " .. QM:Short(name) .. ".")
+        setBtn(r.btn2, "W", function() QM:OpenWhisper(name) end, true, "Whisper", "Open a whisper to " .. QM:Short(name) .. ".")
     else
         local can = QM.hosting and not full
         setBtn(r.btn1, full and "Full" or "Pick", function() QM:AcceptPlayer(name) end, can,
@@ -882,11 +882,11 @@ local function fillFindRow(r, e, i)
         setBtn(r.btn1, "Declined", nil, false); setBtn(r.btn2, nil)
     elseif a then
         setBtn(r.btn1, a.status == "whispered" and "Whispered" or "Asked", nil, false)
-        setBtn(r.btn2, "W", function() ChatFrame_SendTell(QM:Target(e.name)) end, true, "Whisper", "Open a whisper to " .. QM:Short(e.name) .. ".")
+        setBtn(r.btn2, "W", function() QM:OpenWhisper(e.name) end, true, "Whisper", "Open a whisper to " .. QM:Short(e.name) .. ".")
     elseif e.source == "addon" then
         setBtn(r.btn1, full and "Full" or "Ask for spot", function() QM:Apply(e) end, not full,
             "Ask for spot", "Sends your role, spec and level. You get an alert when they pick you.")
-        setBtn(r.btn2, "W", function() ChatFrame_SendTell(QM:Target(e.name)) end, true, "Whisper", "Open a whisper to " .. QM:Short(e.name) .. ".")
+        setBtn(r.btn2, "W", function() QM:OpenWhisper(e.name) end, true, "Whisper", "Open a whisper to " .. QM:Short(e.name) .. ".")
     else
         setBtn(r.btn1, "Whisper", function() QM:Apply(e) end, true,
             "Whisper", "Sends a short, friendly ask for a queue spot with your class and level.")
