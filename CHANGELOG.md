@@ -1,5 +1,9 @@
 # Que Me
 
+## v1.0.2
+### Fixed
+- **"attempt to perform arithmetic on a secret number value" from the chat settings window.** After joining its hidden channel, Que Me also took that channel out of each chat window, which changed data the game's own chat settings use. The game then blamed Que Me each time those settings refreshed. Que Me no longer touches your chat windows or the chat settings window; the channel stays hidden by a chat filter, as before.
+
 ## v1.0.1
 ### Fixed
 - **Still no base timers in Arathi Basin.** On WoW Forever each Arathi Basin base swaps its map marker for a new one every time it is assaulted or taken, so Que Me saw a brand-new base instead of a change and never started a countdown. Bases are now followed by name (or by where they are on the map), so assaults start a timer again.
