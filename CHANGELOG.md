@@ -1,5 +1,12 @@
 # Que Me
 
+## v1.1.3
+### New
+- **Reputation gained per battleground.** The History tab has a Rep column next to Honor, a total and average at the top, and the faction's name when you point at a game. It starts with your next battleground; games already in your history show a dash.
+
+### Fixed
+- **Numbers cut off on the History tab.** Honor and reputation totals have their own line, so the filter buttons no longer cover them, and the button on each game fits its text.
+
 ## v1.1.2
 ### New
 - **Choose which battlegrounds show enemy frames.** BG Tools, Enemy frames: turn them on or off separately for 10v10 (Warsong Gulch), 15v15 (Arathi Basin, Darkspear Islands) and 40v40 (Alterac Valley). All three start on.

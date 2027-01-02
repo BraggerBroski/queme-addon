@@ -1,4 +1,4 @@
--- Que Me: honor and battleground marks. Your honor against the cap, what you've
+-- Que Me: honor, battleground reputation and marks. Your honor against the cap, what you've
 -- gained since logging in and per hour, honorable kills, and how many marks of
 -- each battleground you hold.
 local _, ns = ...
@@ -68,7 +68,7 @@ QM.honorSession = session
 -- Honor gained in the current battleground. It keeps counting for a little
 -- while after you leave, because the end-of-match bonus can arrive late.
 local BG_GRACE = 90
-local run                       -- { gained, entry, closeAt }
+local run                       -- { gained, entry, closeAt, rep, repBy, repBase, repCloseAt }
 
 local function inBG()
     local _, instanceType = GetInstanceInfo()
@@ -81,20 +81,76 @@ local function addToRun(n)
     if run.entry then run.entry.honor = math.max(run.entry.scoreHonor or 0, run.gained) end
 end
 
--- History made an entry for this battleground: honor gained so far goes on it.
+-- Reputation gained in the current battleground. Every faction's standing is
+-- noted on the way in and compared as it changes, so no faction list is needed
+-- and it works in every language. Standing lost is ignored. The window after
+-- leaving is short: turning in marks at the battlemaster also gives reputation.
+local REP_GRACE = 10
+local MAX_FACTION_ID = 5000
+
+local function readFaction(id)
+    if C_Reputation and C_Reputation.GetFactionDataByID then
+        local d = C_Reputation.GetFactionDataByID(id)
+        if not d then return nil end
+        return tonumber(P(d.currentStanding)), P(d.name)
+    elseif GetFactionInfoByID then
+        local name, _, _, _, _, value = GetFactionInfoByID(id)
+        return tonumber(P(value)), P(name)
+    end
+end
+
+local function startRep()
+    local base, any = {}, false
+    for id = 1, MAX_FACTION_ID do
+        local v = readFaction(id)
+        if v then base[id] = v; any = true end
+    end
+    if any then run.repBase, run.rep, run.repBy = base, 0, {} end   -- otherwise the game isn't telling
+end
+
+local function repToEntry()
+    if run.entry and run.rep then run.entry.rep, run.entry.repBy = run.rep, run.repBy end
+end
+
+-- id: the faction the game says changed, when it says.
+function QM:UpdateRep(id, now)
+    if not run or not run.repBase then return end
+    if run.repCloseAt and (now or time()) > run.repCloseAt then return end
+    local base = run.repBase
+    id = tonumber(P(id))
+    -- Not there on the way in: a faction met for the first time, starting from 0.
+    if id and id <= MAX_FACTION_ID and base[id] == nil then base[id] = 0 end
+    for fid, was in pairs(base) do
+        local v, name = readFaction(fid)
+        if v and v ~= was then
+            base[fid] = v
+            if v > was then
+                name = name or "?"
+                run.rep = run.rep + (v - was)
+                run.repBy[name] = (run.repBy[name] or 0) + (v - was)
+            end
+        end
+    end
+    repToEntry()
+end
+
+-- History made an entry for this battleground: honor and reputation gained so
+-- far go on it.
 function QM:LinkHonorToHistory(e)
     if not run or run.entry then return end
     run.entry = e
     e.scoreHonor = e.honor
     addToRun(0)
+    repToEntry()
 end
 
 function QM:HonorEnteredWorld(now)
     now = now or time()
     if inBG() then
-        if not run or run.closeAt then run = { gained = 0 } end
+        if not run or run.closeAt then run = { gained = 0 }; startRep() end
     elseif run and not run.closeAt then
         run.closeAt = now + BG_GRACE
+        run.repCloseAt = now + REP_GRACE
     end
 end
 
@@ -158,11 +214,16 @@ function QM:MarkCounts()
 end
 
 local ev = CreateFrame("Frame")
-for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CURRENCY_DISPLAY_UPDATE", "HONOR_CURRENCY_UPDATE", "PLAYER_PVP_KILLS_CHANGED", "BAG_UPDATE_DELAYED" }) do
+for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "CURRENCY_DISPLAY_UPDATE", "HONOR_CURRENCY_UPDATE", "PLAYER_PVP_KILLS_CHANGED", "BAG_UPDATE_DELAYED",
+    "UPDATE_FACTION", "FACTION_STANDING_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
 end
-ev:SetScript("OnEvent", QM.Safe("honor", function(_, event)
+ev:SetScript("OnEvent", QM.Safe("honor", function(_, event, arg1)
     if not QM.db then return end
+    if event == "UPDATE_FACTION" or event == "FACTION_STANDING_CHANGED" then
+        QM:UpdateRep(event == "FACTION_STANDING_CHANGED" and arg1 or nil)
+        return
+    end
     if event == "PLAYER_ENTERING_WORLD" then
         QM:UpdateHonor()            -- honor before entering counts as before the battleground
         QM:HonorEnteredWorld()

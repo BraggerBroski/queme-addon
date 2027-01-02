@@ -312,11 +312,13 @@ end
 local function BuildHistory(p)
     ui.histFilter = { bg = "ALL", period = "ALL" }
     local card = QM:Card(p, "Your record")
-    card:SetPoint("TOPLEFT", 10, -4); card:SetPoint("TOPRIGHT", -10, -4); card:SetHeight(64)
+    card:SetPoint("TOPLEFT", 10, -4); card:SetPoint("TOPRIGHT", -10, -4); card:SetHeight(80)
     ui.histSum1 = Label(card, "", "GameFontHighlight")
     ui.histSum1:SetPoint("TOPLEFT", 12, -26)
     ui.histSum2 = Label(card, "", "GameFontHighlightSmall")
     ui.histSum2:SetPoint("TOPLEFT", 12, -44)
+    ui.histSum3 = Label(card, "", "GameFontHighlightSmall")
+    ui.histSum3:SetPoint("TOPLEFT", 12, -60)
     ui.histBG = Button(card, "All battlegrounds", 150, 22)
     ui.histBG:SetPoint("TOPRIGHT", -12, -8)
     ui.histBG:SetScript("OnClick", function() ui.histFilter.bg = cycle(HIST_BGS, ui.histFilter.bg); QM:Changed() end)
@@ -324,9 +326,10 @@ local function BuildHistory(p)
     ui.histPeriod:SetPoint("TOPRIGHT", ui.histBG, "BOTTOMRIGHT", 0, -4)
     ui.histPeriod:SetScript("OnClick", function() ui.histFilter.period = cycle(HIST_PERIODS, ui.histFilter.period); QM:Changed() end)
 
-    ui.histList = List(p, -76, {
-        { "When", 0, 86 }, { "Battleground", 88, 108 }, { "Result", 198, 40 }, { "Damage", 240, 56 },
-        { "Healing", 298, 56 }, { "KB", 356, 26 }, { "HK", 384, 28 }, { "Died", 414, 28 }, { "Honor", 444, 44 }, { "Counted", 490, 58 },
+    ui.histList = List(p, -92, {
+        { "When", 0, 80 }, { "Battleground", 82, 98 }, { "Result", 182, 36 }, { "Damage", 220, 54 },
+        { "Healing", 276, 54 }, { "KB", 332, 24 }, { "HK", 358, 26 }, { "Died", 386, 28 }, { "Honor", 416, 38 },
+        { "Rep", 456, 30 }, { "Counted", 488, 54 },
     }, function(r, e)
         r.cells[1]:SetText(histDate(e.t))
         r.cells[2]:SetText(QM:BGName(e.bg))
@@ -335,11 +338,12 @@ local function BuildHistory(p)
         r.cells[5]:SetText(QM:Num(e.heal) .. (e.rh == 1 and e.heal > 0 and " |cffffd100#1|r" or ""))
         r.cells[6]:SetText(e.kb); r.cells[7]:SetText(e.hk); r.cells[8]:SetText(e.d)
         r.cells[9]:SetText(e.honor and ("|cffffd100" .. QM:Commas(e.honor) .. "|r") or "|cff888888-|r")
+        r.cells[10]:SetText(e.rep and ("|cff8fc7ff" .. QM:Commas(e.rep) .. "|r") or "|cff888888-|r")
         local ok = QM:HistoryStatus(e)
-        r.cells[10]:SetText(ok == true and "|cff33ff99Verified|r" or ok == false and "|cffffd100Waiting|r" or "|cff888888-|r")
+        r.cells[11]:SetText(ok == true and "|cff33ff99Verified|r" or ok == false and "|cffffd100Waiting|r" or "|cff888888-|r")
         setButton(r.btn1, nil)
         local m = QM.S.matches[e.fp]
-        setButton(r.btn2, "Scoreboard", function() QM:ShowScoreboard(e.fp) end, m and m.rows and true or false)
+        setButton(r.btn2, "Scores", function() QM:ShowScoreboard(e.fp) end, m and m.rows and true or false)
     end)
     -- Rows here aren't players: clicking one opens its scoreboard instead of a profile.
     for _, r in ipairs(ui.histList.rows) do
@@ -354,6 +358,7 @@ local function BuildHistory(p)
             GameTooltip:AddLine(date("%A %b %d, %H:%M", e.t), 1, 1, 1)
             GameTooltip:AddLine(string.format("Damage #%d and healing #%d of %d players", e.rd or 0, e.rh or 0, e.n or 0), 0.8, 0.8, 0.8)
             if e.honor then GameTooltip:AddLine(QM:Commas(e.honor) .. " honor gained", 1, 0.82, 0) end
+            for name, n in pairs(e.repBy or {}) do GameTooltip:AddLine(QM:Commas(n) .. " reputation with " .. name, 0.56, 0.78, 1) end
             local ok = QM:HistoryStatus(e)
             GameTooltip:AddLine(ok == true and "Verified: counts on the leaderboard."
                 or ok == false and "Waiting for a second Que Me player in this match to agree."
@@ -375,13 +380,20 @@ function QM:RefreshHistory()
     if s.games == 0 then
         ui.histSum1:SetText("|cff888888No battlegrounds yet for this filter.|r")
         ui.histSum2:SetText("|cff888888Each battleground you finish with Que Me running shows up here.|r")
+        ui.histSum3:SetText("")
     else
         ui.histSum1:SetText(string.format("%d played  ·  |cff33ff99%d won|r  ·  |cffff6060%d lost|r  ·  %s win rate",
             s.games, s.wins, s.games - s.wins, self:Pct(s.wins, s.games)))
-        local hon = s.honorGames > 0 and string.format("  ·  |cffffd100%s honor|r (%s a game)",
-            self:Commas(s.honor), self:Commas(s.honor / s.honorGames)) or ""
-        ui.histSum2:SetText(string.format("Streak %d (best %d)  ·  Avg %s damage, %s healing, %.1f KB, %.1f deaths%s",
-            s.streak, s.best, self:Num(math.floor(s.dmg / s.games)), self:Num(math.floor(s.heal / s.games)), s.kb / s.games, s.d / s.games, hon))
+        local gains = {}
+        if s.honorGames > 0 then
+            gains[1] = string.format("|cffffd100%s honor|r (%s a game)", self:Commas(s.honor), self:Commas(s.honor / s.honorGames))
+        end
+        if s.repGames > 0 then
+            gains[#gains + 1] = string.format("|cff8fc7ff%s reputation|r (%s a game)", self:Commas(s.rep), self:Commas(s.rep / s.repGames))
+        end
+        ui.histSum3:SetText(table.concat(gains, "  ·  "))
+        ui.histSum2:SetText(string.format("Streak %d (best %d)  ·  Avg %s damage, %s healing, %.1f KB, %.1f deaths",
+            s.streak, s.best, self:Num(math.floor(s.dmg / s.games)), self:Num(math.floor(s.heal / s.games)), s.kb / s.games, s.d / s.games))
     end
     ui.histList:Fill(rows, "Nothing here yet. Play a battleground with Que Me running.")
     ui.histStatus:SetText(#(self.S.history or {}) .. " battlegrounds saved. Scoreboards are kept for 3 weeks.")
