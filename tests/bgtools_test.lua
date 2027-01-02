@@ -477,3 +477,44 @@ for _, r in ipairs(QM.bgBar and QM.bgBar.rows or {}) do
 end
 
 print("BG TOOLS TESTS PASSED")
+
+-- Alterac Valley: the side comes from the marker, and the row draws the marker.
+do
+  local env = A.env
+  local function tex() return { SetTexture = function(s, v) s.file = v end, SetTexCoord = function(s, ...) s.coord = { ... } end,
+    SetAtlas = function(s, v) s.atlas = v end } end
+  env.C_Minimap = { GetPOITextureCoords = function(i) return i / 100, 0.5, 0.25, 0.75 end }
+  env.C_Texture = { GetAtlasInfo = function(a) return a == "av-tower" and {} or nil end }
+  local pics = { [1] = 11, [2] = 15 }
+  local names = { "Stonehearth Bunker", "Stormpike Graveyard" }
+  env.C_AreaPoiInfo = { GetAreaPOIForMap = function() return { 1, 2 } end,
+    GetAreaPOIInfo = function(_, id) return { name = names[id], textureIndex = pics[id] } end }
+  BT:Reset("AV")
+  BT:ScanNodes(5000)
+  pics[1], pics[2] = 12, 14
+  BT:ScanNodes(5010)
+  local tm = BT:ActiveTimers(5010)
+  assert(#tm == 2 and tm[1].side == "H" and tm[2].side == "H", "horde attack read from the icons")
+  for _, x in ipairs(tm) do
+    local r = tex()
+    BT.SetRowIcon(r, { text = x.name, pic = x.pic, side = x.side })
+    assert(r.file:find("POIIcons") and r.coord[1] == pics[x.name == names[1] and 1 or 2] / 100, "marker drawn")
+  end
+  local r = tex(); BT.SetRowIcon(r, { text = "x", pic = "av-tower" }); assert(r.atlas == "av-tower", "atlas drawn")
+  r = tex(); BT.SetRowIcon(r, { text = "Iceblood Tower", pic = "gone", side = "A" }); assert(r.coord[1] == 0.09, "tower by name")
+  r = tex(); BT.SetRowIcon(r, { text = "?", pic = "gone" }); assert(not r.file:find("Question"), "never a question mark")
+
+  -- Enemy frames by team size.
+  QM.db.bgEnemies = true
+  QM.db.enemies40 = false
+  assert(not QM:EnemiesOn(), "off in AV")
+  BT:Reset("WSG"); assert(QM:EnemiesOn(), "still on in WSG")
+  QM.db.enemies15 = false
+  BT:Reset("AB"); assert(not QM:EnemiesOn()); BT:Reset("DI"); assert(not QM:EnemiesOn())
+  BT:Reset("BG"); assert(QM:EnemiesOn(), "unknown battleground")
+  QM.db.bgEnemies = false
+  BT:Reset("WSG"); assert(not QM:EnemiesOn(), "main switch")
+  QM.db.bgEnemies, QM.db.enemies15, QM.db.enemies40 = true, true, true
+  env.C_AreaPoiInfo = nil
+end
+print("alterac valley and enemy sizes ok")

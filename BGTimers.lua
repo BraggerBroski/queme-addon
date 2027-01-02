@@ -312,6 +312,51 @@ function BT.Picture(info)
     return nil
 end
 
+-- Alterac Valley marker icons that mean "being taken", and by whom. Its takeovers
+-- are often announced by yells, not battleground messages, so the icon is the
+-- surest way to tell.
+BT.CONTESTED = { [4] = "A", [14] = "H", [9] = "A", [12] = "H" }    -- graveyards, then towers
+local POI_ICONS = "Interface\\Minimap\\POIIcons"
+
+-- Draw a map marker's own picture (tower, graveyard, farm...) on a texture.
+-- Returns false when the game can't show it.
+local function drawMarker(tex, pic)
+    if type(pic) == "number" then
+        local get = (C_Minimap and C_Minimap.GetPOITextureCoords) or GetPOITextureCoords
+        if not get then return false end
+        local ok, l, r, t, b = pcall(get, pic)
+        if not (ok and l and r and t and b) then return false end
+        tex:SetTexture(POI_ICONS)
+        tex:SetTexCoord(l, r, t, b)
+        return true
+    elseif type(pic) == "string" and tex.SetAtlas and C_Texture and C_Texture.GetAtlasInfo then
+        local ok, info = pcall(C_Texture.GetAtlasInfo, pic)
+        if not (ok and info) then return false end
+        tex:SetTexCoord(0, 1, 0, 1)
+        return (pcall(tex.SetAtlas, tex, pic))
+    end
+    return false
+end
+
+-- The tower or graveyard marker for a base whose own picture can't be drawn,
+-- going by its name.
+function BT.MarkerFor(name, pic, side)
+    local s = ((type(name) == "string" and name or "") .. " " .. (type(pic) == "string" and pic or "")):lower()
+    if s:find("graveyard", 1, true) then return side == "A" and 4 or 14 end
+    if s:find("tower", 1, true) or s:find("bunker", 1, true) then return side == "A" and 9 or 12 end
+    return nil
+end
+
+-- A bar row's icon: a fixed one, else the base's map marker, else the side's banner.
+function BT.SetRowIcon(tex, it)
+    if not it.icon and it.pic and (drawMarker(tex, it.pic) or drawMarker(tex, BT.MarkerFor(it.text, it.pic, it.side))) then
+        return
+    end
+    tex:SetTexture(it.icon or (it.side == "A" and "Interface\\Icons\\INV_BannerPVP_02"
+        or it.side == "H" and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\Ability_DualWield"))
+    tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+end
+
 -- The base markers on the battleground map: the map I'm on, else the one the
 -- battleground is known to use.
 function BT:NodeMap()
@@ -355,7 +400,8 @@ function BT:ScanNodes(t)
         if pic then
             local left = C_AreaPoiInfo.GetAreaPOISecondsLeft and QM.Plain(C_AreaPoiInfo.GetAreaPOISecondsLeft(id))
             local name = QM.Plain(info.name)
-            local what = self:NodeChange(BT.NodeKey(id, name, info), name, pic, t, self:SideFor(name, t),
+            local what = self:NodeChange(BT.NodeKey(id, name, info), name, pic, t,
+                (self.bg == "AV" and BT.CONTESTED[pic]) or self:SideFor(name, t),
                 type(left) == "number" and left or nil)
             if what then changed = true end
         end
@@ -397,7 +443,7 @@ function BT:ActiveTimers(t)
             if left < -10 then
                 n.start = nil              -- missed the flip; let it go
             else
-                out[#out + 1] = { id = id, name = n.name or "?", side = n.side, left = math.max(0, left), dur = n.dur }
+                out[#out + 1] = { id = id, name = n.name or "?", pic = n.tex, side = n.side, left = math.max(0, left), dur = n.dur }
             end
         end
     end
@@ -710,6 +756,8 @@ local function previewItems(t)
         { text = "Stables", side = "H", left = 41 - (t % 60), dur = 60, icon = "Interface\\Icons\\Ability_Mount_RidingHorse",
           sample = true, say = BT.TimerText("Stables", "H", math.max(0, 41 - (t % 60))) },
         { text = "Lumber Mill", side = "A", left = 57 - (t % 60), dur = 60, icon = "Interface\\Icons\\INV_TradeskillItem_03" },
+        { text = "Stonehearth Bunker", side = "H", left = 240 - (t % 240), dur = 240, pic = 12 },
+        { text = "Frostwolf Graveyard", side = "A", left = 200 - (t % 200), dur = 200, pic = 4 },
     }
     for _, it in ipairs(items) do if it.left then it.left = math.max(0, it.left) end end
     return items, "|cff4d8cffAlliance wins in 4:12|r", "Final 2000 – 1630 · hold 3 to win"
@@ -726,7 +774,7 @@ function QM:RefreshBGBar(t)
         if inBG and db.bgTimers then
             for _, tm in ipairs(BT:ActiveTimers(t)) do
                 local id = tm.id
-                items[#items + 1] = { text = tm.name, side = tm.side, left = tm.left, dur = tm.dur,
+                items[#items + 1] = { text = tm.name, pic = tm.pic, side = tm.side, left = tm.left, dur = tm.dur,
                     say = function()
                         -- The time at the moment of the click, not of the last refresh.
                         local n = BT.nodes[id]
@@ -771,9 +819,7 @@ function QM:RefreshBGBar(t)
         r:SetPoint("TOPLEFT", 6, -6 - top - (i - 1) * (ROW_H + 2))
         local c = it.side == "Q" and { 1, 0.82, 0 } or SIDE_COLOR[it.side] or { 0.6, 0.6, 0.6 }
         r.bar:SetStatusBarColor(c[1], c[2], c[3], 0.7)
-        r.icon:SetTexture(it.icon or (it.side == "A" and "Interface\\Icons\\INV_BannerPVP_02"
-            or it.side == "H" and "Interface\\Icons\\INV_BannerPVP_01" or "Interface\\Icons\\INV_Misc_QuestionMark"))
-        r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        BT.SetRowIcon(r.icon, it)
         r.text:SetText(it.text)
         if it.left then
             r.bar:SetValue(it.dur and it.dur > 0 and (1 - it.left / it.dur) or 1)
@@ -923,7 +969,7 @@ end
 
 function QM:RefreshCarriers(t)
     t = t or now()
-    local want = (BT.bg == "WSG" or BT.bg == "DI" or BT.preview) and (self.db.bgTimers or self.db.bgEnemies or BT.preview)
+    local want = (BT.bg == "WSG" or BT.bg == "DI" or BT.preview) and (self.db.bgTimers or self:EnemiesOn() or BT.preview)
     local f = self.carrierFrame
     if not want then
         if f and f:IsShown() then

@@ -175,6 +175,17 @@ function QM:ScanEnemies(t)
     return counts
 end
 
+-- Are enemy frames on for the battleground I'm in? One switch for all of them and
+-- one per team size. A battleground Que Me doesn't know only needs the main one.
+function QM:EnemiesOn()
+    local db = self.db
+    if not (db and db.bgEnemies) then return false end
+    for _, bg in ipairs(ns.BGS) do
+        if bg.key == BT.bg then return db["enemies" .. bg.teamSize] ~= false end
+    end
+    return true
+end
+
 ------------------------------------------------------------------------
 -- Frame
 ------------------------------------------------------------------------
@@ -283,7 +294,7 @@ function QM:LayoutEnemies(list)
     end
     local cols = math.max(1, math.ceil(n / perCol))
     f:SetSize(12 + cols * (ROW_W + 4) - 4, 26 + math.min(n, perCol) * (ROW_H + 2))
-    f:SetShown(n > 0 and (self.db.bgEnemies or enemies.preview) and true or false)
+    f:SetShown(n > 0 and (enemies.preview or self:EnemiesOn()) and true or false)
     self:PaintEnemies(BT.now())
 end
 
@@ -376,7 +387,7 @@ function QM:EnemyTick()
         lastRequest = t
         RequestBattlefieldScoreData()   -- the roster also names flag carriers
     end
-    if not BT.bg or not self.db.bgEnemies then
+    if not BT.bg or not self:EnemiesOn() then
         if frame and frame:IsShown() and not (InCombatLockdown and InCombatLockdown()) then
             wipe(seen); enemies = {}; frame:Hide()
         end
@@ -406,7 +417,7 @@ function QM:OnBGScore()
             return
         end
         local changed, list = self:ReadBGRoster(rows, side)
-        if self.db.bgEnemies and (changed or not (frame and frame:IsShown())) and #list > 0 then
+        if self:EnemiesOn() and (changed or not (frame and frame:IsShown())) and #list > 0 then
             self:LayoutEnemies(list)
         end
     end)
