@@ -577,14 +577,22 @@ local function BuildBGTools(p)
 
     local en = QM:Card(p, "Enemy frames")
     en:SetPoint("TOPLEFT", left, "BOTTOMLEFT", 0, -8)
-    en:SetSize(colW, 176)
+    en:SetSize(colW, 200)
     toggle(en, "bgEnemies", "Show enemy frames in battlegrounds",
         "A bar for every enemy player, from the scoreboard. Click one to target them. Health shows when anyone on your team can see them.", -26,
         function() QM:EnemyTick() end)
-    toggle(en, "enemyTargets", "Show how many of my team target each enemy", nil, -50)
-    toggle(en, "enemyHealers", "Mark healers", "Players with more healing than damage on the scoreboard get a healing icon.", -74)
+    for i, s in ipairs({
+        { 10, "Warsong Gulch" }, { 15, "Arathi Basin and Darkspear Islands" }, { 40, "Alterac Valley" },
+    }) do
+        local c = toggle(en, "enemies" .. s[1], s[1] .. "v" .. s[1],
+            "Show enemy frames in " .. s[2] .. ". Turned off during a fight, they hide when combat ends.", -50,
+            function() QM:EnemyTick() end)
+        c:SetPoint("TOPLEFT", 28 + (i - 1) * 80, -50)
+    end
+    toggle(en, "enemyTargets", "Show how many of my team target each enemy", nil, -74)
+    toggle(en, "enemyHealers", "Mark healers", "Players with more healing than damage on the scoreboard get a healing icon.", -98)
     local perL = Label(en, "Bars per column:", "GameFontNormalSmall")
-    perL:SetPoint("TOPLEFT", 14, -108)
+    perL:SetPoint("TOPLEFT", 14, -132)
     local minus = Button(en, "-", 22, 20); minus:SetPoint("LEFT", perL, "RIGHT", 8, 0)
     ui.perColText = Label(en, "", "GameFontHighlight"); ui.perColText:SetPoint("LEFT", minus, "RIGHT", 8, 0)
     local plus = Button(en, "+", 22, 20); plus:SetPoint("LEFT", minus, "RIGHT", 30, 0)
@@ -596,7 +604,7 @@ local function BuildBGTools(p)
     minus:SetScript("OnClick", function() setPer((QM.db.enemyPerCol or 15) - 5) end)
     plus:SetScript("OnClick", function() setPer((QM.db.enemyPerCol or 15) + 5) end)
     local legend = Label(en, "|cffffd100Number|r: your team targeting them   |cffff3333Red edge|r: targeting you", "GameFontDisableSmall")
-    legend:SetPoint("TOPLEFT", 14, -140)
+    legend:SetPoint("TOPLEFT", 14, -164)
     legend:SetWidth(colW - 24)
 
     local move = Button(p, "Show and move frames", 160, 24)

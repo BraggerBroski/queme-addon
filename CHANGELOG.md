@@ -1,5 +1,13 @@
 # Que Me
 
+## v1.1.2
+### New
+- **Choose which battlegrounds show enemy frames.** BG Tools, Enemy frames: turn them on or off separately for 10v10 (Warsong Gulch), 15v15 (Arathi Basin, Darkspear Islands) and 40v40 (Alterac Valley). All three start on.
+
+### Fixed
+- **Alterac Valley timers showed a "?".** Timers now show the base's own map icon, such as a tower or a graveyard.
+- Alterac Valley timers that were gray because Que Me couldn't tell who was attacking now take their side from the map icon.
+
 ## v1.1.1
 ### Changed
 - **Click a flag carrier to target them.** Flag carriers now have their own two rows (Alliance carrier, Horde carrier) that target the player when clicked, the same way the enemy frames do. Shift-click one to tell your raid who has the flag. The game doesn't let addons change who a click targets during combat, so if the carrier changes while you're fighting, the row says "(after combat)" until your combat ends. Move the rows with Options, Move bars.

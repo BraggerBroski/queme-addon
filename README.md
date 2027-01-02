@@ -43,7 +43,7 @@ The **BG Tools** tab has tools for inside the battleground:
 - **Base timers**: a countdown on each base being taken, colored by the side that takes it. Click one to tell your team in battleground chat ("Que Me: Stables will be captured by Horde in 0:42").
 - **Win prediction**: who wins, when, the final score and how many bases you need.
 - **Flag carriers** in Warsong Gulch and Darkspear Islands, and a countdown to enter a popped queue.
-- **Enemy frames**: one bar per enemy from the scoreboard. Click to target. Shows last seen health, healers, how many of your team target each enemy, who targets you and the flag carrier.
+- **Enemy frames**: one bar per enemy from the scoreboard. Click to target. Shows last seen health, healers, how many of your team target each enemy, who targets you and the flag carrier. Turn them on or off for 10v10, 15v15 and 40v40 separately.
 - **Battleground setup**: one click for max nameplate distance, class colors, enemy totems and more. **Restore mine** puts yours back; it can also switch on and off as you enter and leave battlegrounds.
 - **Tab targets enemy players only**: in battlegrounds Tab skips pets, totems and guardians (optional, your bindings aren't changed).
 - **Show and move frames** (`/qm bgtest`) shows samples so you can place the frames.
