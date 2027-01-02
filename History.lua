@@ -30,8 +30,8 @@ function QM:AddHistory(fp, m)
         honor = mine.hon and mine.hon > 0 and math.floor(mine.hon) or nil,   -- the scoreboard's count
         obj = m.myObj,   -- my objective columns, when the game shows them
     }
-    -- Honor actually gained in this battleground, end-of-match bonus included,
-    -- is filled in as it arrives (see Honor.lua).
+    -- Honor and reputation actually gained in this battleground, end-of-match
+    -- bonus included, are filled in as it arrives (see Honor.lua).
     if self.LinkHonorToHistory then self:LinkHonorToHistory(e) end
     H[#H + 1] = e
     table.sort(H, function(a, b) return (a.t or 0) > (b.t or 0) end)
@@ -65,10 +65,11 @@ end
 -- Totals for a list of entries, newest first.
 function QM:HistorySummary(rows)
     local s = { games = #rows, wins = 0, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0, streak = 0, best = 0,
-        honor = 0, honorGames = 0 }
+        honor = 0, honorGames = 0, rep = 0, repGames = 0 }
     for _, e in ipairs(rows) do
         if e.won then s.wins = s.wins + 1 end
         if e.honor then s.honor, s.honorGames = s.honor + e.honor, s.honorGames + 1 end
+        if e.rep then s.rep, s.repGames = s.rep + e.rep, s.repGames + 1 end
         s.dmg, s.heal, s.kb, s.hk, s.d = s.dmg + e.dmg, s.heal + e.heal, s.kb + e.kb, s.hk + e.hk, s.d + e.d
     end
     -- Current streak counts back from the newest game; best is the longest run.

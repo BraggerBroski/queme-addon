@@ -295,6 +295,39 @@ do
   assert(sum.honor == 800 and sum.honorGames == 2)
 end
 
+-- Reputation per battleground goes on its History entry too.
+do
+  local st = { [730] = 3000, [729] = -100, [72] = 9000 }   -- faction standings
+  env.C_Reputation = { GetFactionDataByID = function(id) return st[id] and { factionID = id, name = "F" .. id, currentStanding = st[id] } end }
+  local inst = "none"
+  env.GetInstanceInfo = function() return "Alterac Valley", inst, 0, "", 0, 0, false, 30 end
+  QM:HonorEnteredWorld(8000)
+  QM:UpdateHonor(8000)
+  st[72] = 9500; QM:UpdateRep(72, 8001)                -- questing before the battleground
+  inst = "pvp"; QM:HonorEnteredWorld(9000)
+  st[730], st[729] = 3005, -105; QM:UpdateRep(730, 9010)   -- a kill: one up, one down
+  QM:UpdateRep(nil, 9010)                              -- both events fire for one gain
+  local e = { fp = "r" }
+  QM:LinkHonorToHistory(e)
+  assert(e.rep == 5, "gained so far: " .. tostring(e.rep))
+  st[730] = 3205; QM:UpdateRep(nil, 9100)              -- end-of-match reputation
+  st[2700] = 50; QM:UpdateRep(2700, 9101)              -- a faction met for the first time
+  inst = "none"; QM:HonorEnteredWorld(9110)
+  st[730] = 3305; QM:UpdateRep(730, 9140)              -- turning in marks afterwards
+  assert(e.rep == 255 and e.repBy.F730 == 205 and e.repBy.F2700 == 50 and not e.repBy.F729, "rep " .. e.rep)
+  -- The game tells nothing: no number rather than 0.
+  env.C_Reputation = { GetFactionDataByID = function() end }
+  QM:HonorEnteredWorld(9500); inst = "pvp"; QM:HonorEnteredWorld(9600)
+  QM:UpdateRep(730, 9610)
+  local e2 = { fp = "r2" }; QM:LinkHonorToHistory(e2)
+  assert(e2.rep == nil)
+  inst = "none"; QM:HonorEnteredWorld(9700)
+  local base = { won = true, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0 }
+  local withRep = { won = true, dmg = 0, heal = 0, kb = 0, hk = 0, d = 0, rep = 255 }
+  local sum = QM:HistorySummary({ base, withRep })
+  assert(sum.rep == 255 and sum.repGames == 1)
+end
+
 -- "Queued" goes to the group once per queue, and alerts once.
 do
   local sent, notes = {}, 0
